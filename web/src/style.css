@@ -63,8 +63,6 @@ dt svg { width: 20px; color: #226ae3 }
 .jitter svg { color: #db7b21 }
 dd { margin: 10px 0 0; font-size: 28px; font-weight: 650; letter-spacing: -.04em }
 small { margin-left: 6px; font-size: 14px; color: #617191; letter-spacing: normal; font-weight: 400 }
-footer { margin: 22px auto 0; text-align: center; color: #566784; font-size: 14px; line-height: 1.5; text-wrap: balance }
-footer p { margin: 4px 0 0 }
 @media (max-width: 680px) {
   main { padding: 16px 0 }
   header { margin-bottom: 16px }
@@ -79,7 +77,6 @@ footer p { margin: 4px 0 0 }
   dt { font-size: 14px }
   dd { font-size: 23px; margin-top: 6px }
   small { font-size: 13px }
-  footer { font-size: 13px; margin-top: 16px }
 }
 .dial text { font-size: 16px; font-weight: 600; fill: #485878 }
 .timing {

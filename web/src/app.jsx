@@ -141,10 +141,6 @@ function App() {
         </div>)}
       </dl>
     </article>
-    <footer>
-      <p>Keep this tab visible. A test can use several gigabytes of data.</p>
-      <p>Speeds are measured to your local server. Jitter is HTTP round-trip time variation.</p>
-    </footer>
   </>
 }
 
