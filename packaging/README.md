@@ -23,4 +23,6 @@ GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet -tags desktop ./...
 
 The desktop test uses a loopback listener to check port contention, repeated starts, a successful HTTP response, shutdown and restart. On macOS inspect the extracted package with `pkgutil --expand-full`, check both architectures with `lipo -archs`, and verify the application with `codesign --verify --strict --all-architectures`. The app has an ad hoc signature. The package has no Developer ID signature or notarization. The Windows installer has no Authenticode signature.
 
-Before distribution, test launch, duplicate launch, stop, restart, port conflicts, upgrades and uninstall on the target OS. Check the Windows Start shortcut, user-level removal and the absence of a listener after exit. Test access from a second physical device. Archive verification and cross-compilation alone cannot establish those results.
+For the macOS preview, test installation, launch, duplicate launch, stop, restart, port conflicts, upgrades and removal. Confirm the listening port is released on exit.
+
+For the Windows preview, verify the installer checksum against the generated SHA-256 manifest. Test and extract the NSIS archive, then check for the x64 GUI executable and uninstaller. Record this as package verification only. It gives no evidence of Windows runtime behavior.
