@@ -27,7 +27,7 @@ article {
   padding: 0 24px 36px;
   box-shadow: 0 20px 60px #2348880e, 0 4px 12px #23488805;
 }
-.dial { width: min(100%, 480px, 55svh); margin: -16px auto 0; position: relative; container-type: inline-size }
+.dial { width: min(100%, 480px, 55svh); margin: -6px auto 0; position: relative; container-type: inline-size }
 .dial svg { display: block; width: 100% }
 .readout { position: absolute; inset: 41% 0 0; color: #607090; font-size: 4.4cqw; font-weight: 500 }
 .status { display: block; font-size: 3.75cqw; color: #4058c8; font-weight: 600 }
@@ -72,7 +72,7 @@ footer p { margin: 4px 0 0 }
   img { width: 32px; height: 32px }
   .server { gap: 6px; font-size: 12px }
   article { padding: 0 6px 24px; border-radius: 24px }
-  .dial { margin-top: -18px }
+  .dial { margin-top: -8px }
   button { height: 50px; font-size: 16px }
   dl { grid-template-columns: repeat(2, 1fr); row-gap: 24px; margin: 24px 8px 0; padding-top: 22px }
   dl .latency { border-left: none }
@@ -80,4 +80,19 @@ footer p { margin: 4px 0 0 }
   dd { font-size: 23px; margin-top: 6px }
   small { font-size: 13px }
   footer { font-size: 13px; margin-top: 16px }
+}
+.dial text { font-size: 16px; font-weight: 600; fill: #485878 }
+.timing {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  height: 22px;
+  margin: 8px 0 -30px;
+  font-size: 13px;
+  color: #485878;
+}
+.timing progress { width: 76px; height: 6px; accent-color: #4058c8 }
+@media (max-width: 680px) {
+  .timing { margin: 2px 0 -24px; font-size: 12px }
 }

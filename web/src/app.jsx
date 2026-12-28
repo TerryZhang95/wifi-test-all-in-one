@@ -1,6 +1,7 @@
 /** @jsxImportSource preact */
 import { render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { gaugeMax } from './gauge.js'
 import logo from './wifi.svg'
 import './style.css'
 
@@ -31,11 +32,13 @@ function format(value) {
   return value.toFixed(value >= 1000 ? 0 : value >= 10 ? 1 : 2)
 }
 
-function Gauge({ phase, speed, progress }) {
-  const status = phases[phase] + (progress > 0 ? ' · ' + Math.floor(progress * 100) + '%' : '')
+function Gauge({ phase, speed, max = 1000 }) {
+  const reading = format(speed ?? 0)
+  const fraction = Number(reading) / max
   const arc = 'M 52.92 293.34 A 160 160 0 1 1 347.08 293.34'
   return <section class="dial" aria-label="Speed test">
-    <svg viewBox="0 0 400 310" aria-hidden="true">
+    <svg viewBox="-14 0 428 322" role="meter" aria-label="Throughput in Mbps"
+      aria-valuemin="0" aria-valuemax={max} aria-valuenow={reading}>
       <defs>
         <linearGradient id="spectrum">
           <stop stop-color="#14caca" /><stop offset=".48" stop-color="#3575ff" /><stop offset="1" stop-color="#8951ed" />
@@ -43,16 +46,21 @@ function Gauge({ phase, speed, progress }) {
       </defs>
       <g fill="none" stroke-linecap="round" stroke-width="13">
         <path d={arc} stroke="#e8edfb" />
-        <path d={arc} stroke="url(#spectrum)" pathLength="1" stroke-dasharray={`${progress ?? 1} 1`}
-          stroke-dashoffset="0" opacity={progress === 0 ? 0 : 1} />
+        <path d={arc} stroke="url(#spectrum)" pathLength="1" stroke-dasharray={`${fraction} 1`}
+          stroke-dashoffset="0" opacity={fraction === 0 ? 0 : 1} />
       </g>
+      {[0, 1, 2, 3, 4].map(i => {
+        const angle = (i - 2) * 56.4 * Math.PI / 180
+        return <text key={i} x={200 + 191 * Math.sin(angle)} y={230 - 191 * Math.cos(angle)}
+          text-anchor="middle" dominant-baseline="central">{i * max / 4}</text>
+      })}
       {Array.from({ length: 61 }, (_, i) => <path key={i}
         transform={`rotate(${(i - 30) * 3.76} 200 230)`} d={i % 5 ? 'M200 90v5' : 'M200 90v10'}
         stroke={i % 5 ? '#cad4eb' : '#8d9dc2'} stroke-width="2" stroke-linecap="round" />)}
     </svg>
     <div class="readout">
-      <span class="status" role="status">{status}</span>
-      <strong class={speed >= 100 ? 'compact' : ''}>{format(speed ?? 0)}</strong>
+      <span class="status" role="status">{phases[phase]}</span>
+      <strong class={speed >= 100 ? 'compact' : ''}>{reading}</strong>
       <span>Mbps</span>
     </div>
   </section>
@@ -95,10 +103,14 @@ function App() {
       current.onerror = current.onmessageerror = () => {
         if (current === worker.current) stop(failure)
       }
+      let max = gaugeMax()
       current.onmessage = ({ data }) => {
         if (current !== worker.current) return
-        if (data.phase === 'complete' || data.phase === 'error') stop(data)
-        else setState(data)
+        if (data.phase === 'error') return stop(data)
+        max = gaugeMax(max, data.speed, data.results.download, data.results.upload)
+        const next = { ...data, max }
+        if (data.phase === 'complete') stop(next)
+        else setState(next)
       }
     } catch {
       stop(failure)
@@ -112,10 +124,13 @@ function App() {
       <div class="server"><Icon name="server" />{location.host}</div>
     </header>
     <article>
-      <Gauge phase={phase} progress={progress} speed={speed} />
+      <Gauge phase={phase} max={state.max} speed={speed} />
       <button onClick={running ? () => stop({ phase: 'cancelled' }) : start}>
         <Icon name={running ? 'cancel' : phase === 'idle' ? 'play' : 'retry'} />{action}
       </button>
+      {running && phase !== 'latency' && <div class="timing">
+        {progress ? <>{labels[phase]} progress <progress value={progress} max="1" aria-label={labels[phase] + ' progress'} /> {Math.floor(progress * 100)}%</> : 'Warming up…'}
+      </div>}
       {message && <p role="alert">{message}</p>}
       <dl>
         {Object.entries(labels).map(([name, label]) => <div key={name} class={name}>
