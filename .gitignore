@@ -1,0 +1,8 @@
+/bin/
+/web/dist/
+node_modules/
+.DS_Store
+/output/
+.playwright-cli/
+/wifi-test
+/wifi-test.exe

@@ -1,0 +1,28 @@
+name: Check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test and bundle frontend
+        run: |
+          if test -f web/package.json; then
+            npm ci --prefix web
+            npm test --prefix web
+            npm run build --prefix web
+          else
+            mkdir -p web/dist
+            cp web/index.html web/dist/
+          fi
+      - run: go test -race ./...
+      - run: go build -trimpath -o wifi-test .
