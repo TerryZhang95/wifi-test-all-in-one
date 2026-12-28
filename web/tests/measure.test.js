@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { latencyStats, mbps, measure } from '../src/measure.js'
+import { latencyStats, mbps, measure, sequence, medians } from '../src/measure.js'
+import { defaults, choices, estimate } from '../src/settings.js'
 
 test('decimal Mbps and HTTP jitter use acquisition order', () => {
   assert.equal(mbps(12500000, 1000), 100)
@@ -63,7 +64,7 @@ test('exclude warm-ups and include final read and acknowledgement with actual el
   })
   assert.equal(uploads.length, 5)
   assert.deepEqual(updates.filter(e => e.speed === null).map(e => e.phase), ['latency', 'download', 'upload'])
-  assert.equal(updates.find(e => e.phase === 'upload' && e.speed !== null).speed, mbps(1000, 3500))
+  assert.equal(updates.find(e => e.phase === 'upload' && e.speed != null).speed, mbps(1000, 3500))
 })
 
 test('fast uploads reuse one bounded buffer and throttle live updates', async () => {
@@ -71,7 +72,7 @@ test('fast uploads reuse one bounded buffer and throttle live updates', async ()
   await run()
   assert.equal(uploads.at(-1).length, 8388608)
   assert.ok(uploads.every(view => view.buffer === uploads[0].buffer))
-  const live = updates.filter(e => e.phase === 'upload' && e.speed !== null)
+  const live = updates.filter(e => e.phase === 'upload' && e.speed != null)
   assert.ok(live.length > 1)
   live.slice(1).forEach((event, i) => assert.ok(event.clock - live[i].clock >= 200))
 })
@@ -97,4 +98,92 @@ test('busy and timed-out requests fail before reading a body', async t => {
   await assert.rejects(measure(() => {}), /Server busy/)
   fetch.mock.mockImplementation(async () => { throw new DOMException('Deadline', 'TimeoutError') })
   await assert.rejects(measure(() => {}), { name: 'TimeoutError' })
+})
+
+const info = { maxUploadBytes: 8388608, downloadLimitSeconds: 75, uploadLimitSeconds: 15,
+  blockSizesBytes: [16384, 1048576] }
+
+function simulate(settings, chunks, limits = info) {
+  let time = 0
+  let pings = 0
+  const live = []
+  const uploads = []
+  function send(path, status, timeout, body) {
+    if (path === 'info') return { json: () => limits }
+    if (path === 'ping') { time += 1; pings++; return }
+    assert.equal(pings, 11)
+    if (settings.direction === 'upload') {
+      assert.equal(path, 'upload')
+      assert.equal(timeout, 15000)
+      uploads.push(body.length)
+      return { json() {
+        time += chunks.shift()[0]
+        return { receivedBytes: body.length }
+      } }
+    }
+    assert.equal(path, 'download' + (settings.blockBytes ? '?blockBytes=' + settings.blockBytes : ''))
+    assert.equal(timeout, limits.downloadLimitSeconds * 1000)
+    return { body: { getReader: () => ({
+      read() {
+        const [delay, byteLength] = chunks.shift()
+        time += delay
+        return { value: { byteLength } }
+      },
+      cancel() {},
+    }) } }
+  }
+  const result = measure(event => {
+    if (event.speed != null) live.push(event.speed)
+  }, send, () => time, { ...defaults, ...settings })
+  return { result, live, uploads }
+}
+
+test('partial final intervals use total bytes, zero warm-up includes the first chunk', async () => {
+  for (const interval of [200, 500, 1000, 2000]) {
+    const { result, live } = simulate({ direction: 'download', warmup: 0, duration: 5, interval },
+      [[2000, 1000], [2100, 2000], [950, 100]])
+    assert.deepEqual(await result, { download: mbps(3100, 5050), latency: 1, jitter: 0 })
+    assert.deepEqual(live, [mbps(1000, 2000), mbps(2000, 2100)])
+  }
+})
+
+test('fixed uploads never resize and wait for the last acknowledgement', async () => {
+  for (const blockBytes of info.blockSizesBytes) {
+    const { result, uploads } = simulate({ direction: 'upload', warmup: 0, duration: 5, blockBytes },
+      [[30], [850], [4500]])
+    assert.deepEqual(await result, { upload: mbps(3 * blockBytes, 5380), latency: 1, jitter: 0 })
+    assert.deepEqual(uploads, [blockBytes, blockBytes, blockBytes])
+  }
+})
+
+test('long fixed downloads request the advertised size and omit five seconds', async () => {
+  for (const blockBytes of info.blockSizesBytes) {
+    const { result } = simulate({ direction: 'download', warmup: 5, duration: 60, blockBytes },
+      [[5000, 1000], [60000, 12345]])
+    assert.equal((await result).download, mbps(12345, 60000))
+  }
+})
+
+test('older servers restrict downloads and reject stale settings before transfer', async () => {
+  const legacy = { ...info, blockSizesBytes: undefined, downloadLimitSeconds: 20 }
+  assert.deepEqual(choices(defaults, legacy).blockBytes, [0])
+  assert.deepEqual(choices(defaults, legacy).duration, [5, 10, 15])
+  assert.deepEqual(choices({ ...defaults, warmup: 5 }, legacy).duration, [5, 10])
+  for (const settings of [{ blockBytes: 16384 }, { blockBytes: -1 }, { duration: 60 }]) {
+    await assert.rejects(simulate(settings, [], legacy).result, /unavailable/)
+  }
+})
+
+test('only pause between complete runs and compute independent medians', async () => {
+  const settings = { ...defaults, direction: 'download', runs: 3 }
+  assert.equal(estimate(settings), 43)
+  const events = []
+  const rows = [{ download: 100, latency: 3 }, { download: 70, latency: 2 }, { download: 90, latency: 4 }]
+  let index = 0
+  await sequence(settings, event => events.push(event), () => rows[index++], ms => events.push(ms))
+  assert.deepEqual(events.map(e => e.phase ?? e), ['pause', 5000, 'pause', 5000, 'complete'])
+  assert.deepEqual(events[0].rows, rows.slice(0, 1))
+  assert.deepEqual(events.at(-1).rows, rows)
+  assert.deepEqual(events.at(-1).results, { download: 90, latency: 3 })
+  assert.deepEqual(medians(rows.slice(0, 2)), { download: 85, latency: 2.5 })
 })
