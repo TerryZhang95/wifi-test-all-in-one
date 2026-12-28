@@ -14,7 +14,7 @@ Serve the UI and API on one origin. Use HTTP on a trusted local network. The def
 The info response uses seconds for the two limits on transfer time.
 
 ```json
-{"version":"0.1.0","maxUploadBytes":8388608,"downloadLimitSeconds":75,"uploadLimitSeconds":15,"blockSizesBytes":[16384,65536,131072,262144,524288,1048576]}
+{"version":"0.1.1","maxUploadBytes":8388608,"downloadLimitSeconds":75,"uploadLimitSeconds":15,"blockSizesBytes":[16384,65536,131072,262144,524288,1048576]}
 ```
 
 ## Transfer sizes and deadlines
