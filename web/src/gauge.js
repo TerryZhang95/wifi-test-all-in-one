@@ -1,6 +1,6 @@
-// Retain the largest scale reached during a run, including both final readings.
-export function gaugeMax(previous = 1000, ...readings) {
-  const peak = Math.max(previous, ...readings.filter(Number.isFinite))
-  const base = 10 ** Math.floor(Math.log10(peak))
-  return [1, 2, 5, 10].map(n => n * base).find(limit => limit >= peak)
+export const gaugeMax = 2500
+
+// Limit only the dial. The numeric readout retains the full measurement.
+export function dialValue(mbps) {
+  return Math.min(gaugeMax, Math.max(0, mbps))
 }

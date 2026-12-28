@@ -1,17 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { gaugeMax } from '../src/gauge.js'
+import { dialValue, gaugeMax } from '../src/gauge.js'
 
-test('start at 1000 Mbps and expand only when the speed exceeds the scale', () => {
-  assert.equal(gaugeMax(undefined, null), 1000)
-  assert.equal(gaugeMax(1000, 1000), 1000)
-  assert.equal(gaugeMax(1000, 1001), 2000)
-  assert.equal(gaugeMax(2000, 3200), 5000)
-  assert.equal(gaugeMax(5000, 8100, 12000), 20000)
+test('the fixed 2500 Mbps dial maps 1250 Mbps to half scale', () => {
+  assert.equal(gaugeMax, 2500)
+  assert.equal(dialValue(0), 0)
+  assert.equal(dialValue(1250) / gaugeMax, 0.5)
 })
 
-test('retain the same linear scale on a speed drop or phase change', () => {
-  assert.equal(gaugeMax(5000, 200), 5000)
-  assert.equal(gaugeMax(5000, null, 4000), 5000)
-  assert.equal(gaugeMax(), 1000)
+test('the dial saturates at 2500 Mbps and falls immediately with speed', () => {
+  assert.deepEqual([2500, 9100, 500].map(dialValue), [2500, 2500, 500])
 })
