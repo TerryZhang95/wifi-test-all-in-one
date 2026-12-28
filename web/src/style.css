@@ -1,0 +1,83 @@
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #131f40;
+  background: #f4f7ff;
+  font-variant-numeric: tabular-nums;
+}
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  background: radial-gradient(ellipse at top left, #e4f5ff, transparent 55%),
+              radial-gradient(ellipse at bottom right, #ece9ff, transparent 60%);
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+}
+main { width: min(840px, 92vw); padding: 24px 0 }
+header, h1, .server, button, dt { display: flex; align-items: center; gap: 10px }
+header { justify-content: space-between; margin: 0 4px 22px }
+h1 { margin: 0; font-size: 24px; letter-spacing: -.9px; white-space: nowrap }
+.server { color: #536589; font-size: 14px; overflow-wrap: anywhere; margin-left: 16px }
+.server svg { flex: none; width: 18px }
+article {
+  text-align: center;
+  background: white;
+  border: 1px solid #dfe6f5;
+  border-radius: 32px;
+  padding: 0 24px 36px;
+  box-shadow: 0 20px 60px #2348880e, 0 4px 12px #23488805;
+}
+.dial { width: min(100%, 480px, 55svh); margin: -16px auto 0; position: relative; container-type: inline-size }
+.dial svg { display: block; width: 100% }
+.readout { position: absolute; inset: 41% 0 0; color: #607090; font-size: 4.4cqw; font-weight: 500 }
+.status { display: block; font-size: 3.75cqw; color: #4058c8; font-weight: 600 }
+strong { display: block; color: #101d40; font-size: 18cqw; letter-spacing: -.065em; line-height: 1.15; margin: 1.8cqw 0 }
+.compact { font-size: 16cqw }
+button {
+  margin: -4px auto 0;
+  position: relative;
+  width: min(210px, 62%);
+  height: 56px;
+  justify-content: center;
+  border: none;
+  border-radius: 30px;
+  background: linear-gradient(110deg, #236cf5, #5841ea);
+  color: white;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 8px 22px #344ef335;
+}
+button:hover { filter: brightness(.93) }
+button:active { transform: translateY(1px) }
+button:focus-visible { outline: 3px solid #182454; outline-offset: 4px }
+button svg { width: 18px }
+[role=alert] { color: #a33526; font-size: 15px }
+dl { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid #e4eaf6; padding-top: 30px; margin: 36px 0 0 }
+dl div + div { border-left: 1px solid #e4eaf6 }
+dt { justify-content: center; gap: 6px; font-size: 15px; font-weight: 500; color: #485878 }
+dt svg { width: 20px; color: #226ae3 }
+.upload svg { color: #7f4ce0 }
+.latency svg { color: #009985 }
+.jitter svg { color: #db7b21 }
+dd { margin: 10px 0 0; font-size: 28px; font-weight: 650; letter-spacing: -.04em }
+small { margin-left: 6px; font-size: 14px; color: #617191; letter-spacing: normal; font-weight: 400 }
+footer { margin: 22px auto 0; text-align: center; color: #566784; font-size: 14px; line-height: 1.5; text-wrap: balance }
+footer p { margin: 4px 0 0 }
+@media (max-width: 680px) {
+  main { padding: 16px 0 }
+  header { margin-bottom: 16px }
+  h1 { font-size: 20px; gap: 7px }
+  img { width: 32px; height: 32px }
+  .server { gap: 6px; font-size: 12px }
+  article { padding: 0 6px 24px; border-radius: 24px }
+  .dial { margin-top: -18px }
+  button { height: 50px; font-size: 16px }
+  dl { grid-template-columns: repeat(2, 1fr); row-gap: 24px; margin: 24px 8px 0; padding-top: 22px }
+  dl .latency { border-left: none }
+  dt { font-size: 14px }
+  dd { font-size: 23px; margin-top: 6px }
+  small { font-size: 13px }
+  footer { font-size: 13px; margin-top: 16px }
+}
