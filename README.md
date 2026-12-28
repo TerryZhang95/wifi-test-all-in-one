@@ -22,13 +22,11 @@ This replaces any previous copy at the same destination. To start it again, run 
 
 Use Git, Go 1.25 or later, Node.js 22.12+ on a supported LTS line, and npm. For a fresh clone, use GitHub CLI (`gh`) signed in to an account with repository access. Run `gh auth login` if needed.
 
-**Preview only.** Until [the server PR](https://github.com/TerryZhang95/wifi-test-all-in-one/pull/4) and [the browser PR](https://github.com/TerryZhang95/wifi-test-all-in-one/pull/5) land on `main`, use a fresh checkout and combine the two branches locally. The last command copies the browser files into the working tree. Skip this block if your checkout already contains both components.
+Clone the repository and enter the project directory. Skip this step if you already have the current version of `main`.
 
 ```sh
 gh repo clone TerryZhang95/wifi-test-all-in-one
 cd wifi-test-all-in-one
-git switch --detach origin/feat/backend
-git restore --source=origin/feat/frontend -- web
 ```
 
 Build from the repository root on either Apple Silicon or Intel. The frontend build creates `web/dist`, which Go embeds in the executable.
