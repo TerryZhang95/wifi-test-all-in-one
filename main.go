@@ -19,24 +19,28 @@ var assets embed.FS
 func main() {
 	addr := flag.String("addr", ":8080", "HTTP listen address (host:port)")
 	flag.Parse()
-	root, err := fs.Sub(assets, "web/dist")
-	if err != nil {
-		log.Fatal(err)
-	}
+	srv := newHTTPServer()
 	listener, err := net.Listen("tcp", *addr)
 	if err != nil {
 		log.Fatal(err)
 	}
-	srv := &http.Server{
-		Handler:           server.New(root),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       20 * time.Second,
-		WriteTimeout:      25 * time.Second,
-		IdleTimeout:       30 * time.Second,
-	}
 	fmt.Println("WiFi Test All-in-One • Trusted networks only. Press Ctrl+C to stop.")
 	printURLs(listener.Addr().(*net.TCPAddr))
 	log.Fatal(srv.Serve(listener))
+}
+
+func newHTTPServer() *http.Server {
+	root, err := fs.Sub(assets, "web/dist")
+	if err != nil {
+		log.Fatal(err)
+	}
+	return &http.Server{
+		Handler:           server.New(root),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       20 * time.Second,
+		WriteTimeout:      server.WriteTimeout,
+		IdleTimeout:       30 * time.Second,
+	}
 }
 
 func printURLs(addr *net.TCPAddr) {

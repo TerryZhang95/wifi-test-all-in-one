@@ -10,15 +10,23 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/TerryZhang95/wifi-test-all-in-one/internal/version"
 )
 
 const (
-	maxUploadBytes = 8 << 20
-	downloadLimit  = 20 * time.Second
-	uploadLimit    = 15 * time.Second
+	maxUploadBytes    = 8 << 20
+	defaultBlockBytes = 128 << 10
+	downloadLimit     = 75 * time.Second
+	// WriteTimeout allows HTTP overhead beyond the download deadline.
+	WriteTimeout = downloadLimit + 5*time.Second
+	uploadLimit  = 15 * time.Second
 )
+
+var blockSizesBytes = [...]int{16 << 10, 64 << 10, defaultBlockBytes, 256 << 10, 512 << 10, 1 << 20}
 
 type api struct {
 	slots                          chan struct{}
@@ -37,7 +45,7 @@ func New(root fs.FS) http.Handler {
 func newAPI() *api {
 	a := &api{
 		slots:           make(chan struct{}, 2),
-		block:           make([]byte, 128<<10),
+		block:           make([]byte, blockSizesBytes[len(blockSizesBytes)-1]),
 		downloadTimeout: downloadLimit,
 		uploadTimeout:   uploadLimit,
 	}
@@ -70,7 +78,8 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/api/info":
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
-			"version":              "0.1.0",
+			"version":              version.Version,
+			"blockSizesBytes":      blockSizesBytes,
 			"maxUploadBytes":       maxUploadBytes,
 			"downloadLimitSeconds": downloadLimit.Seconds(),
 			"uploadLimitSeconds":   uploadLimit.Seconds(),
@@ -115,13 +124,38 @@ func sameOrigin(r *http.Request) bool {
 	return true
 }
 
+func downloadBlockSize(rawQuery string) (int, bool) {
+	query, err := url.ParseQuery(rawQuery)
+	if err != nil {
+		return 0, false
+	}
+	values, present := query["blockBytes"]
+	if !present {
+		return defaultBlockBytes, true
+	}
+	if len(values) == 1 {
+		for _, size := range blockSizesBytes {
+			if values[0] == strconv.Itoa(size) {
+				return size, true
+			}
+		}
+	}
+	return 0, false
+}
+
 func (a *api) download(w http.ResponseWriter, r *http.Request) {
+	size, ok := downloadBlockSize(r.URL.RawQuery)
+	if !ok {
+		http.Error(w, "Invalid blockBytes", http.StatusBadRequest)
+		return
+	}
+	block := a.block[:size]
 	end := time.Now().Add(a.downloadTimeout)
 	// The socket deadline also interrupts Write when a reader stalls.
 	http.NewResponseController(w).SetWriteDeadline(end)
 	w.Header().Set("Content-Type", "application/octet-stream")
 	for time.Now().Before(end) && r.Context().Err() == nil {
-		if _, err := w.Write(a.block); err != nil {
+		if _, err := w.Write(block); err != nil {
 			return
 		}
 	}
