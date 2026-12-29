@@ -35,7 +35,7 @@ Reject an empty upload (400), a cross-origin browser request (403), an unsupport
 
 ## Run sequence
 
-Use a single foreground browser and serialize the phases. The server shares four transfer slots across all clients, with at most two downloads. The extra slot beyond the advertised upload count allows a previous request to finish or cancel. Close the download reader before uploading. If a transfer ends early, a request fails or a page becomes hidden, end the run and allow a clean retry. Treat aborted streams as expected on the server.
+Use a single foreground browser and serialize the phases. The server shares four transfer slots across all clients, with at most two downloads. The fourth slot allows a previous request to finish or cancel, but any client can use it. No slot is reserved for a particular client. Concurrent clients can receive HTTP 429 even when each respects the advertised upload count. Close the download reader before uploading. If a transfer ends early, a request fails or a page becomes hidden, end the run and allow a clean retry. Treat aborted streams as expected on the server.
 
 For the default run, use the [measurement contract](development-plan.md#measurement-contract). Take ten HTTP samples after one warm-up request. Download one continuous stream for a one-second warm-up and ten measured seconds. Exclude reads through the warm-up boundary.
 
