@@ -22,12 +22,12 @@ function deadline(timeout) {
   return controller.signal
 }
 
-async function request(path, status, timeout, body) {
+async function request(path, status, timeout, body, signal = deadline(timeout)) {
   const response = await fetch('/api/' + path, {
     cache: 'no-store',
     mode: 'same-origin',
     redirect: 'error',
-    signal: deadline(timeout),
+    signal,
     ...(body && { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body }),
   })
   if (response.status === 429) throw new Error('Server busy. Wait a moment and try again.')
@@ -46,36 +46,38 @@ export async function serverInfo(send = request) {
 }
 
 // Both directions advance only on a completed read or a verified acknowledgement.
-async function transfer(next, now, report, { warmup, duration, interval }) {
-  let start = now()
-  if (warmup) {
-    do { await next() } while (now() - start < warmup * 1000)
-    start = now()
-  }
+async function transfer(runPhase, now, report, { warmup, duration, interval }) {
+  if (warmup) await runPhase(now() + warmup * 1000, now)
+  const start = now()
+  const cutoff = start + duration * 1000
   report({ measuredAt: start })
   let bytes = 0
   let lastBytes = 0
   let last = start
-  while (true) {
-    bytes += await next()
-    const end = now()
-    if (end - start >= duration * 1000) return mbps(bytes, end - start)
-    if (end - last >= interval) {
+  let end = start
+  await runPhase(cutoff, count => {
+    bytes += count
+    end = now()
+    if (end < cutoff && end - last >= interval) {
       report({ speed: mbps(bytes - lastBytes, end - last), measuredAt: start })
       last = end
       lastBytes = bytes
     }
-  }
+    return end
+  })
+  return mbps(bytes, end - start)
 }
 
 async function download(info, send, now, report, settings) {
   const query = settings.blockBytes ? '?blockBytes=' + settings.blockBytes : ''
   const stream = await send('download' + query, 200, info.downloadLimitSeconds * 1000)
   const reader = stream.body.getReader()
-  async function read() {
-    const { done, value } = await reader.read()
-    if (done) throw new Error('Download ended early. Check the connection and retry.')
-    return value.byteLength
+  async function read(cutoff, count) {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) throw new Error('Download ended early. Check the connection and retry.')
+      if (count(value.byteLength) >= cutoff) return
+    }
   }
   try {
     return await transfer(read, now, report, settings)
@@ -102,19 +104,66 @@ function upload(info, send, now, report, settings) {
     return fullBody
   }
 
-  async function post() {
+  const timeout = info.uploadLimitSeconds * 1000
+  let limit = [2, 3].includes(info.maxParallelUploads) ? info.maxParallelUploads : 1
+  let width = 1
+  let fast = 0
+  const active = new Set()
+
+  async function post(controller) {
+    const expected = size
     const start = now()
-    const response = await send('upload', 200, info.uploadLimitSeconds * 1000, body())
-    const { receivedBytes } = await response.json()
-    if (receivedBytes !== size) throw new Error('Upload size mismatch. Retry the test.')
-    if (!settings.blockBytes) {
-      const duration = now() - start
-      if (duration < 100) size = Math.min(buffer.length, size * 2)
-      if (duration > 400) size = Math.max(Math.min(4096, buffer.length), Math.floor(size / 2))
+    const payload = body()
+    const timer = setTimeout(() => controller.abort(), timeout)
+    try {
+      const response = await send('upload', 200, timeout, payload, controller.signal)
+      const { receivedBytes } = await response.json()
+      if (receivedBytes !== expected) throw new Error('Upload size mismatch. Retry the test.')
+    } finally {
+      clearTimeout(timer)
     }
-    return receivedBytes
+    // Late acknowledgements for the old size must not undo a slowdown.
+    if (!settings.blockBytes && expected === size) {
+      const elapsed = now() - start
+      const fullBlob = expected === maxAutoBytes && typeof Blob === 'function' && payload instanceof Blob
+      fast = elapsed < 100 && fullBlob ? fast + 1 : 0
+      if (fast === 2) width = limit
+      if (elapsed < 100) size = Math.min(buffer.length, size * 2)
+      if (elapsed > 400) {
+        if (width > 1) width = limit = 1 // Stay serial for the rest of this run.
+        size = Math.max(Math.min(4096, buffer.length), Math.floor(size / 2))
+      }
+    }
+    return expected
   }
-  return transfer(post, now, report, settings)
+
+  // Each acknowledgement frees one slot. Drain every request before advancing
+  // from warm-up to measurement, or returning the final rate.
+  function phase(cutoff, count) {
+    return new Promise((resolve, reject) => {
+      let failed = false
+      async function slot() {
+        const controller = new AbortController()
+        active.add(controller)
+        try {
+          const bytes = await post(controller)
+          active.delete(controller)
+          if (!failed) fill(count(bytes))
+        } catch (error) {
+          if (failed) return
+          failed = true
+          for (const pending of active) pending.abort()
+          reject(error)
+        }
+      }
+      function fill(time) {
+        while (active.size < width && time < cutoff && now() < cutoff) slot()
+        if (!active.size) resolve()
+      }
+      fill(now())
+    })
+  }
+  return transfer(phase, now, report, settings)
 }
 
 export async function measure(report, send = request, now = () => performance.now(), settings = defaults) {
