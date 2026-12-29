@@ -8,7 +8,15 @@ test('decimal Mbps and HTTP jitter use acquisition order', () => {
   assert.deepEqual(latencyStats([10, 14, 11]), { latency: 11, jitter: 3.5 })
 })
 
-function fixture({ early, mismatch, fast } = {}) {
+const maxAutoBytes = 8 * 1024 ** 2
+
+function payloadSize(body) {
+  if (body instanceof Uint8Array) return body.byteLength
+  assert.ok(body instanceof Blob)
+  return body.size
+}
+
+function fixture({ early, mismatch, fast, limit, fullError } = {}) {
   let clock = 0
   let pings = 0
   let closed = false
@@ -28,7 +36,7 @@ function fixture({ early, mismatch, fast } = {}) {
   function send(path, status, timeout, data) {
     switch (path) {
       case 'info':
-        return { json: () => ({ maxUploadBytes: fast ? 8388608 : 1000, downloadLimitSeconds: 20, uploadLimitSeconds: 15 }) }
+        return { json: () => ({ maxUploadBytes: limit ?? (fast ? maxAutoBytes : 1000), downloadLimitSeconds: 20, uploadLimitSeconds: 15 }) }
       case 'ping':
         assert.equal(status, 204)
         clock += pings++ === 0 ? 100 : pings
@@ -41,10 +49,12 @@ function fixture({ early, mismatch, fast } = {}) {
         assert.equal(timeout, 15000)
         assert.ok(closed)
         uploads.push(data)
+        const size = payloadSize(data)
+        if (size === maxAutoBytes && fullError) throw fullError
         return {
           json() {
             clock += fast ? 50 : uploads.length <= 2 ? 600 : 3500
-            return { receivedBytes: mismatch ? data.length - 1 : data.length }
+            return { receivedBytes: mismatch === size ? size - 1 : size }
           },
         }
       default: assert.fail(path)
@@ -69,9 +79,15 @@ test('exclude warm-ups and include final read and acknowledgement with actual el
 
 test('fast uploads reuse one bounded buffer and throttle live updates', async () => {
   const { run, updates, uploads } = fixture({ fast: true })
-  await run()
-  assert.equal(uploads.at(-1).length, 8388608)
-  assert.ok(uploads.every(view => view.buffer === uploads[0].buffer))
+  const results = await run()
+  const ramp = uploads.slice(0, 7)
+  assert.deepEqual(ramp.map(view => view.length), [64, 128, 256, 512, 1024, 2048, 4096].map(kib => kib * 1024))
+  assert.ok(ramp.every(view => view instanceof Uint8Array && view.buffer === ramp[0].buffer))
+  assert.equal(ramp[0].buffer.byteLength, maxAutoBytes)
+  assert.ok(uploads[7] instanceof Blob)
+  assert.equal(uploads[7].size, maxAutoBytes)
+  assert.ok(uploads.slice(7).every(body => body === uploads[7]))
+  assert.equal(results.upload, mbps(200 * maxAutoBytes, 10000))
   const live = updates.filter(e => e.phase === 'upload' && e.speed != null)
   assert.ok(live.length > 1)
   live.slice(1).forEach((event, i) => assert.ok(event.clock - live[i].clock >= 200))
@@ -85,7 +101,11 @@ test('interrupted downloads close the reader and prevent uploads', async () => {
 })
 
 test('a partial upload never produces a result', async () => {
-  await assert.rejects(fixture({ mismatch: true }).run(), /size mismatch/)
+  for (const mismatch of [1000, maxAutoBytes]) {
+    const { run, uploads } = fixture({ mismatch, fast: mismatch === maxAutoBytes })
+    await assert.rejects(run(), /size mismatch/)
+    assert.equal(uploads.length, mismatch === maxAutoBytes ? 8 : 1)
+  }
 })
 
 test('busy and timed-out requests fail before reading a body', async t => {
@@ -115,6 +135,7 @@ function simulate(settings, chunks, limits = info) {
     if (settings.direction === 'upload') {
       assert.equal(path, 'upload')
       assert.equal(timeout, 15000)
+      assert.ok(body instanceof Uint8Array)
       uploads.push(body.length)
       return { json() {
         time += chunks.shift()[0]
@@ -186,4 +207,69 @@ test('only pause between complete runs and compute independent medians', async (
   assert.deepEqual(events.at(-1).rows, rows)
   assert.deepEqual(events.at(-1).results, { download: 90, latency: 3 })
   assert.deepEqual(medians(rows.slice(0, 2)), { download: 85, latency: 2.5 })
+})
+
+test('Auto charges Blob construction time and reuses the snapshot after downsizing', async t => {
+  let time = 0
+  const uploads = []
+  const NativeBlob = Blob
+  let constructions = 0
+  globalThis.Blob = class extends NativeBlob {
+    constructor(parts) {
+      super(parts)
+      constructions++
+      time += 400
+    }
+  }
+  t.after(() => { globalThis.Blob = NativeBlob })
+  function send(path, status, timeout, body) {
+    if (path === 'info') return { json: () => info }
+    if (path === 'ping') return
+    assert.equal(path, 'upload')
+    uploads.push(body)
+    return { json() {
+      time += 50
+      return { receivedBytes: payloadSize(body) }
+    } }
+  }
+  const result = await measure(() => {}, send, () => time,
+    { ...defaults, direction: 'upload', duration: 5, warmup: 0 })
+  assert.equal(constructions, 1)
+  assert.equal(uploads.length, 92)
+  assert.ok(uploads[7] instanceof NativeBlob)
+  assert.equal(uploads[8].buffer, uploads[0].buffer)
+  assert.equal(uploads[8].byteLength, maxAutoBytes / 2)
+  assert.ok(uploads.slice(9).every(body => body === uploads[7]))
+  assert.equal(result.upload, mbps(uploads.reduce((sum, body) => sum + payloadSize(body), 0), 5000))
+})
+
+test('low limits never construct a Blob and construction failure falls back once per run', async t => {
+  const NativeBlob = Blob
+  t.after(() => { globalThis.Blob = NativeBlob })
+  let attempts = 0
+  globalThis.Blob = class {
+    constructor() { attempts++; throw new Error('Blob unavailable') }
+  }
+  for (const limit of [maxAutoBytes / 2, maxAutoBytes, maxAutoBytes]) {
+    const before = attempts
+    const { run, uploads } = fixture({ fast: true, limit })
+    await run()
+    assert.equal(attempts - before, limit === maxAutoBytes ? 1 : 0)
+    assert.equal(uploads.at(-1).length, limit)
+    assert.ok(uploads.every(view => view instanceof Uint8Array && view.buffer === uploads[0].buffer))
+  }
+  globalThis.Blob = undefined
+  const { run, uploads } = fixture({ fast: true })
+  await run()
+  assert.ok(uploads.at(-1) instanceof Uint8Array)
+  assert.equal(uploads.at(-1).length, maxAutoBytes)
+})
+
+test('failed or aborted full-size uploads are never resent', async () => {
+  for (const error of [new Error('POST failed'), new DOMException('Cancelled', 'AbortError')]) {
+    const { run, uploads } = fixture({ fast: true, fullError: error })
+    await assert.rejects(run(), error)
+    assert.equal(uploads.length, 8)
+    assert.ok(uploads.at(-1) instanceof Blob)
+  }
 })
