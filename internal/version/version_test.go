@@ -7,8 +7,8 @@ import (
 )
 
 func TestBundledVersion(t *testing.T) {
-	fs := fstest.MapFS{"build.json": {Data: []byte(`{"version":"0.1.2+g0123456789ab","revision":"0123456789abcdef"}`)}}
-	want := Info{"0.1.2+g0123456789ab", "0123456789abcdef"}
+	fs := fstest.MapFS{"build.json": {Data: []byte(`{"version":"0.1.2","revision":"0123456789abcdef0123456789abcdef01234567"}`)}}
+	want := Info{"0.1.2", "0123456789abcdef0123456789abcdef01234567"}
 	if got := read(fs, nil); got != want {
 		t.Fatal(got)
 	}

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { checkPackage, identify } from '../../tools/version.mjs'
+import { checkPackage, identify, recordInstallers } from '../../tools/version.mjs'
 
 test('first-parent numbering, separate branch identities and package checks', t => {
   const dir = mkdtempSync(join(tmpdir(), 'wifi-version-'))
@@ -19,26 +19,49 @@ test('first-parent numbering, separate branch identities and package checks', t 
   const base = { commit: git('rev-parse', 'HEAD'), series: '0.1', patch: 1 }
   const current = () => identify(dir, base)
   const before = current()
-  assert.equal(before.version, '0.1.1+g' + base.commit.slice(0, 12))
+  assert.equal(before.version, '0.1.1')
   assert.deepEqual(before, current())
   git('switch', '-qc', 'feature')
   commit('one')
   const first = current()
-  assert.match(first.version, /^0\.1\.2\+g/)
+  assert.equal(first.version, '0.1.2')
   commit('two')
-  assert.match(current().version, /^0\.1\.3\+g/)
+  assert.equal(current().version, '0.1.3')
   git('switch', '-q', 'main')
   git('merge', '--no-ff', '-qm', 'merge', 'feature')
   const merged = current()
-  assert.match(merged.version, /^0\.1\.2\+g/)
-  assert.notEqual(merged.version, first.version)
+  assert.equal(merged.version, '0.1.2')
+  assert.equal(merged.version, first.version)
+  assert.notEqual(merged.revision, first.revision)
   assert.equal(merged.revision, git('rev-parse', 'HEAD'))
   checkPackage(merged, merged)
+  const abbreviated = { ...merged, revision: merged.revision.slice(0, 12) }
+  assert.throws(() => checkPackage(abbreviated, abbreviated), /clean Git/)
   assert.throws(() => checkPackage(merged, first), /changed/)
   const unknown = identify(dir, { ...base, commit: '0'.repeat(40) })
-  assert.match(unknown.version, /^dev\+g/)
+  assert.equal(unknown.version, 'dev')
+  assert.equal(unknown.revision, merged.revision)
   assert.throws(() => checkPackage(unknown, unknown), /clean Git/)
   writeFileSync(join(dir, 'untracked'), 'local changes')
   assert.equal(current().version, merged.version + '.dirty')
   assert.throws(() => checkPackage(current(), current()), /clean Git/)
+})
+
+test('identical version numbers retain separate installer manifests and checksums', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'wifi-installers-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const name = 'WiFi-Test-0.1.2-macOS-universal.pkg'
+  const file = join(dir, name)
+  const first = { version: '0.1.2', revision: 'a'.repeat(40) }
+  const second = { ...first, revision: 'b'.repeat(40) }
+  writeFileSync(file, 'abc')
+  const a = recordInstallers(dir, first, [file])
+  writeFileSync(file, 'different')
+  const b = recordInstallers(dir, second, [file])
+  assert.notEqual(a, b)
+  assert.equal(readFileSync(join(a, name), 'utf8'), 'abc')
+  assert.equal(readFileSync(join(b, name), 'utf8'), 'different')
+  const digest = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+  assert.deepEqual(JSON.parse(readFileSync(join(a, 'build.json'))), { ...first, sha256: { [name]: digest } })
+  assert.equal(readFileSync(join(a, 'WiFi-Test-0.1.2-SHA256SUMS.txt'), 'utf8'), digest + '  ' + name + '\n')
 })
