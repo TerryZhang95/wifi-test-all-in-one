@@ -14,15 +14,20 @@ import (
 
 func main() {
 	addr := flag.String("addr", ":8080", "HTTP listen address (host:port)")
-	showVersion := flag.Bool("version", false, "print the build version and Git revision")
+	showVersion := flag.Bool("version", false, "print the build version")
+	showRevision := flag.Bool("revision", false, "print the full Git revision when available")
 	flag.Parse()
-	if *showVersion {
+	if *showVersion || *showRevision {
 		root, err := fs.Sub(assets, "web/dist")
 		if err != nil {
 			log.Fatal(err)
 		}
 		build := version.Read(root)
-		fmt.Println(build.Version, build.Revision)
+		if *showVersion {
+			fmt.Println(build.Version)
+		} else {
+			fmt.Println(build.Revision)
+		}
 		return
 	}
 	srv := newHTTPServer()

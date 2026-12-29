@@ -7,14 +7,13 @@ for tool in git node npm go lipo codesign pkgbuild productbuild makensis; do
 done
 npm ci --prefix web --no-audit --no-fund
 npm run build --prefix web
-build=$(node tools/version.mjs --check)
-version=${build%%+*}
+version=$(node tools/version.mjs --check)
 revision=$(git rev-parse HEAD)
 work=$(mktemp -d)
 trap 'find "$work" -depth -delete' EXIT
 app="$work/WiFi Test.app"
-mkdir -p "$app/Contents/MacOS" bin/installers
-prefix="WiFi-Test-$build"
+mkdir -p "$app/Contents/MacOS"
+prefix="WiFi-Test-$version"
 mac="$prefix-macOS-universal.pkg"
 win="$prefix-Windows-x64-Setup.exe"
 
@@ -49,11 +48,9 @@ productbuild --package "$work/server.pkg" "$work/$mac"
 
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags desktop -trimpath \
   -ldflags="-s -w -H=windowsgui" -o "$work/WiFiTest.exe" .
-makensis -V2 "-DVersion=$version" "-DBuild=$build" "-DRevision=$revision" "-DInput=$work/WiFiTest.exe" "-DOutput=$work/$win" packaging/windows.nsi
+makensis -V2 "-DVersion=$version" "-DRevision=$revision" "-DInput=$work/WiFiTest.exe" "-DOutput=$work/$win" packaging/windows.nsi
 # Refuse to publish mismatched architectures if the checkout moved mid-build.
-node tools/version.mjs --check >/dev/null
-[[ $(git rev-parse HEAD) == "$revision" ]] || exit 1
-cp "$work/$mac" "$work/$win" bin/installers/
-cd bin/installers
-shasum -a 256 "$mac" "$win" > "$prefix-SHA256SUMS.txt"
+output=$(node tools/version.mjs --record "$revision" "$work/$mac" "$work/$win")
+cd "$output"
 shasum -a 256 -c "$prefix-SHA256SUMS.txt"
+echo "Installers and build.json: $output"

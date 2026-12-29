@@ -49,10 +49,11 @@ npm ci --prefix web
 npm run build --prefix web
 go build -trimpath -o wifi-test .
 ./wifi-test --version
+./wifi-test --revision
 ./wifi-test
 ```
 
-To install this build for your user account, stop the server with Ctrl+C and follow [the binary installation steps](#install-an-existing-binary) from the repository root. Rebuild both the frontend and executable after switching commits, including server-only updates. The [build version](docs/versioning.md) includes the Git revision. To identify a running server, open `/api/info` at its address.
+To install this build for your user account, stop the server with Ctrl+C and follow [the binary installation steps](#install-an-existing-binary) from the repository root. Rebuild both the frontend and executable after switching commits, including server-only updates. Use `--version` for the [numeric version](docs/versioning.md) and `--revision` for the full Git commit. A running server returns both fields at `/api/info`.
 
 ## Run a test
 

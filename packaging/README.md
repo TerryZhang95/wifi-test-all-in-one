@@ -4,10 +4,18 @@ Run `./packaging/build.sh` from the project root on macOS. Install the Go and No
 
 The script bundles the client once and builds the server with the `desktop` tag. Both native launchers use the same embedded assets and HTTP server as the CLI. The macOS app uses AppKit and the Windows executable uses Win32. A standard `go build .` still builds the console application.
 
-Find the universal macOS package, the Windows x64 per-user installer and the SHA-256 manifest under `bin/installers`. Use a clean checkout with complete Git history. The [build version](../docs/versioning.md) is computed automatically. Filenames include the commit suffix. Native package version fields use the three numeric components. The macOS Info.plist and Windows installer metadata also carry the full Git revision. Verify the matching manifest before copying a build.
+Use a clean checkout with history through the [numbering baseline](../docs/versioning.md). Each source commit gets its own `bin/installers/<full Git revision>/` directory. Two branches can therefore produce the same [numeric version](../docs/versioning.md) without overwriting each other’s files. For example, a build of version `0.1.3` produces the following files.
+
+- `WiFi-Test-0.1.3-macOS-universal.pkg`
+- `WiFi-Test-0.1.3-Windows-x64-Setup.exe`
+- `WiFi-Test-0.1.3-SHA256SUMS.txt`
+- `build.json` with the version, full revision and SHA-256 digest for each installer
+
+The macOS Info.plist and Windows installer comments retain the full Git revision. Keep the manifest and checksums alongside the installers. To check a build from the current commit, run these commands from the repository root.
 
 ```sh
-cd bin/installers
+cd "bin/installers/$(git rev-parse HEAD)"
+cat build.json
 shasum -a 256 -c WiFi-Test-*-SHA256SUMS.txt
 ```
 
