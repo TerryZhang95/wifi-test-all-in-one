@@ -1,12 +1,14 @@
-const warmup = 1000
-const target = 10000
+import { defaults, supported } from './settings.js'
 
-export function latencyStats(samples) {
+function median(samples) {
   const sorted = [...samples].sort((a, b) => a - b)
   const mid = Math.floor(samples.length / 2)
-  const latency = (sorted[mid] + sorted[Math.floor((samples.length - 1) / 2)]) / 2
+  return (sorted[mid] + sorted[Math.floor((samples.length - 1) / 2)]) / 2
+}
+
+export function latencyStats(samples) {
   const variation = samples.slice(1).reduce((sum, ms, i) => sum + Math.abs(ms - samples[i]), 0)
-  return { latency, jitter: variation / (samples.length - 1) }
+  return { latency: median(samples), jitter: variation / (samples.length - 1) }
 }
 
 export function mbps(bytes, ms) {
@@ -33,76 +35,78 @@ async function request(path, status, timeout, body) {
   return response
 }
 
-async function download(reader, now, live) {
+export async function serverInfo(send = request) {
+  const info = await (await send('info', 200, 5000)).json()
+  if (!Number.isSafeInteger(info.maxUploadBytes) || info.maxUploadBytes < 1 ||
+    ![info.uploadLimitSeconds, info.downloadLimitSeconds].every(n => Number.isSafeInteger(n) && n > 0 && n <= 2147483) ||
+    (info.blockSizesBytes != null && !Array.isArray(info.blockSizesBytes))) {
+    throw new Error('Unexpected server limits. Check the server version.')
+  }
+  return info
+}
+
+// Both directions advance only on a completed read or a verified acknowledgement.
+async function transfer(next, now, report, { warmup, duration, interval }) {
   let start = now()
-  let warming = true
+  if (warmup) {
+    do { await next() } while (now() - start < warmup * 1000)
+    start = now()
+  }
+  report({ measuredAt: start })
   let bytes = 0
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      const end = now()
-      if (done) throw new Error('Download ended early. Check the connection and retry.')
-      const elapsed = end - start
-      if (warming) {
-        // Discard the entire read that straddles the warm-up boundary.
-        if (elapsed >= warmup) {
-          warming = false
-          start = end
-        }
-        continue
-      }
-      bytes += value.byteLength
-      const speed = mbps(bytes, elapsed)
-      if (elapsed >= target) return speed
-      if (elapsed > 0) live(speed, elapsed)
+  let lastBytes = 0
+  let last = start
+  while (true) {
+    bytes += await next()
+    const end = now()
+    if (end - start >= duration * 1000) return mbps(bytes, end - start)
+    if (end - last >= interval) {
+      report({ speed: mbps(bytes - lastBytes, end - last), measuredAt: start })
+      last = end
+      lastBytes = bytes
     }
+  }
+}
+
+async function download(info, send, now, report, settings) {
+  const query = settings.blockBytes ? '?blockBytes=' + settings.blockBytes : ''
+  const stream = await send('download' + query, 200, info.downloadLimitSeconds * 1000)
+  const reader = stream.body.getReader()
+  async function read() {
+    const { done, value } = await reader.read()
+    if (done) throw new Error('Download ended early. Check the connection and retry.')
+    return value.byteLength
+  }
+  try {
+    return await transfer(read, now, report, settings)
   } finally {
     await reader.cancel()
   }
 }
 
-async function upload(info, send, now, live) {
-  const buffer = new Uint8Array(Math.min(info.maxUploadBytes, 8 * 1024 ** 2))
-  let size = Math.min(buffer.length, 64 * 1024)
-  const timeout = info.uploadLimitSeconds * 1000
-  for (const warming of [true, false]) {
+function upload(info, send, now, report, settings) {
+  const buffer = new Uint8Array(settings.blockBytes || Math.min(info.maxUploadBytes, 8 * 1024 ** 2))
+  let size = settings.blockBytes || Math.min(buffer.length, 64 * 1024)
+  async function post() {
     const start = now()
-    let bytes = 0
-    let elapsed = 0
-    do {
-      const body = buffer.subarray(0, size)
-      const response = await send('upload', 200, timeout, body)
-      const ack = await response.json()
-      const end = now()
-      if (ack.receivedBytes !== size) throw new Error('Upload size mismatch. Retry the test.')
-      bytes += size
-      const duration = end - start - elapsed
-      elapsed = end - start
-      // Keep acknowledgements frequent on slower connections and bound memory on fast ones.
+    const response = await send('upload', 200, info.uploadLimitSeconds * 1000, buffer.subarray(0, size))
+    const { receivedBytes } = await response.json()
+    if (receivedBytes !== size) throw new Error('Upload size mismatch. Retry the test.')
+    if (!settings.blockBytes) {
+      const duration = now() - start
       if (duration < 100) size = Math.min(buffer.length, size * 2)
       if (duration > 400) size = Math.max(Math.min(4096, buffer.length), Math.floor(size / 2))
-      if (!warming && elapsed > 0) live(mbps(bytes, elapsed), elapsed)
-    } while (elapsed < (warming ? warmup : target))
-    if (!warming) return mbps(bytes, elapsed)
+    }
+    return receivedBytes
   }
+  return transfer(post, now, report, settings)
 }
 
-export async function measure(report, send = request, now = () => performance.now()) {
+export async function measure(report, send = request, now = () => performance.now(), settings = defaults) {
   const results = {}
-  let last = -Infinity
-  function update(phase, speed = null, elapsed = 0) {
-    const time = now()
-    if (speed !== null && time - last < 200) return
-    last = time
-    report({ phase, results: { ...results }, speed, progress: Math.min(1, elapsed / target) })
-  }
-
-  update('latency')
-  const info = await (await send('info', 200, 5000)).json()
-  if (!Number.isSafeInteger(info.maxUploadBytes) || info.maxUploadBytes < 1 ||
-    ![info.uploadLimitSeconds, info.downloadLimitSeconds].every(n => Number.isSafeInteger(n) && n > 0 && n <= 2147483)) {
-    throw new Error('Unexpected server limits. Check the server version.')
-  }
+  report({ phase: 'latency', speed: null, results: {} })
+  const info = await serverInfo(send)
+  if (!supported(settings, info)) throw new Error('These settings are unavailable on this server. Review Advanced and retry.')
   await send('ping', 204, 5000)
   const samples = []
   for (let i = 0; i < 10; i++) {
@@ -111,10 +115,33 @@ export async function measure(report, send = request, now = () => performance.no
     samples.push(now() - start)
   }
   Object.assign(results, latencyStats(samples))
-  update('download')
-  const stream = await send('download', 200, info.downloadLimitSeconds * 1000)
-  results.download = await download(stream.body.getReader(), now, (speed, ms) => update('download', speed, ms))
-  update('upload')
-  results.upload = await upload(info, send, now, (speed, ms) => update('upload', speed, ms))
+  for (const [phase, run] of Object.entries({ download, upload })) {
+    if (settings.direction !== 'both' && settings.direction !== phase) continue
+    const update = data => report({ phase, results: { ...results }, ...data })
+    update({ speed: null })
+    results[phase] = await run(info, send, now, update, settings)
+  }
   return results
+}
+
+export function medians(rows) {
+  const results = {}
+  for (const key of Object.keys(rows[0] ?? {})) {
+    results[key] = median(rows.map(row => row[key]))
+  }
+  return results
+}
+
+export async function sequence(settings, report, run = measure, sleep = ms => new Promise(resolve => setTimeout(resolve, ms))) {
+  const rows = []
+  for (let i = 1; i <= settings.runs; i++) {
+    const update = data => report({ ...data, run: i, rows: [...rows] })
+    const results = await run(update, request, () => performance.timeOrigin + performance.now(), settings)
+    rows.push(results)
+    if (i < settings.runs && settings.pause) {
+      update({ phase: 'pause', results, until: performance.timeOrigin + performance.now() + settings.pause * 1000 })
+      await sleep(settings.pause * 1000)
+    }
+  }
+  report({ phase: 'complete', rows, results: medians(rows) })
 }

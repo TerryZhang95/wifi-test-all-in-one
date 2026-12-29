@@ -93,3 +93,78 @@ small { margin-left: 6px; font-size: 14px; color: #617191; letter-spacing: norma
 @media (max-width: 680px) {
   .timing { margin: 2px 0 -24px; font-size: 12px }
 }
+
+.server { margin-left: auto; margin-right: 6px }
+.advanced, dialog button {
+  width: auto;
+  margin: 0;
+  padding: 0 18px;
+  height: 44px;
+  font-size: 15px;
+  box-shadow: none;
+}
+.advanced, dialog button[type=button] {
+  background: #fff;
+  border: 1px solid #d5def4;
+  color: #354fc0;
+}
+.advanced { gap: 8px; font-size: 14px }
+button:disabled { opacity: .55; cursor: default; transform: none }
+body:has(dialog[open]) { overflow: hidden }
+dialog {
+  border: 0;
+  color: inherit;
+  border-radius: 24px;
+  padding: 0;
+  width: min(470px, 94vw);
+  max-height: 94dvh;
+  box-shadow: 0 24px 90px #14275838;
+}
+dialog::backdrop { background: #101d4059 }
+form { display: flex; flex-direction: column; max-height: 94dvh }
+.heading, .actions, label { display: flex; align-items: center; gap: 10px; justify-content: space-between }
+.heading, .actions { padding: 14px 24px }
+.heading { border-bottom: 1px solid #e4eaf6 }
+.actions { border-top: 1px solid #e4eaf6 }
+h2 { margin: 0; font-size: 21px; letter-spacing: -.5px }
+dialog .restore { border: 0; padding: 0; font-size: 14px }
+.fields { overflow-y: auto; padding: 8px 24px; overscroll-behavior: contain }
+.fields p { font-size: 13px; line-height: 1.4; margin: 4px 0 10px; color: #536589 }
+.fields [role=alert] { color: #a33526 }
+label { font-size: 15px; font-weight: 500; min-height: 54px }
+select {
+  background: #f6f8ff;
+  color: #1a2f61;
+  border: 1px solid #d9e1f4;
+  border-radius: 10px;
+  padding: 0 8px;
+  font: inherit;
+  height: 44px;
+  width: 126px;
+  flex: none;
+}
+select[name=direction] { width: 216px }
+select:focus-visible { outline: 2px solid #4058c8 }
+select[aria-invalid=true] { border-color: #a33526 }
+output { margin-right: auto; color: #485878; font-size: 14px }
+table { width: 100%; border-collapse: collapse; font-size: 15px }
+caption { margin: 28px 0 12px; font-weight: 600 }
+th, td { padding: 10px 2px; border-bottom: 1px solid #e4eaf6 }
+th { color: #485878; font-size: 14px; font-weight: 500 }
+thead { background: #f6f8ff }
+@media (max-width: 520px) {
+  header { display: grid; grid-template-columns: 1fr auto; gap: 5px }
+  .server { grid-row: 2; grid-column: 1 / -1; margin: 0 0 0 2px }
+  .advanced { grid-row: 1; grid-column: 2; padding: 0 12px; gap: 5px }
+  dialog { margin: auto 0 0; width: 100%; max-width: none; border-radius: 22px 22px 0 0 }
+  .heading, .actions { padding: 10px 16px }
+  .actions { padding-bottom: calc(12px + env(safe-area-inset-bottom)) }
+  .fields { padding: 6px 16px }
+  label, dialog button, dialog .restore { font-size: 14px }
+  select { font-size: 16px; width: 124px }
+  select[name=direction] { width: 100% }
+  label:has([name=direction]) { display: grid; grid-template-columns: 1fr; gap: 6px; margin: 6px 0 }
+  dialog button { padding: 0 13px }
+  table { font-size: 13px }
+  th { font-size: 12px }
+}
