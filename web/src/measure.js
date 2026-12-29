@@ -65,6 +65,7 @@ async function transfer(runPhase, now, report, { warmup, duration, interval }) {
     }
     return end
   })
+  if (bytes <= 0 || end <= start) throw new Error('No measurable transfer. Retry the test.')
   return mbps(bytes, end - start)
 }
 

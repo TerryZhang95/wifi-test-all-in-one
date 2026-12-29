@@ -124,3 +124,17 @@ test('each in-flight request owns a timeout and expiry aborts its siblings', asy
   assert.ok(posts.slice(-3).every(p => p.signal.aborted))
   assert.equal(timers.size, 0)
 })
+
+test('a pause before the first dispatch cannot produce an empty measurement', async () => {
+  let clock = 0
+  function send(path) {
+    if (path === 'info') return { json: () => ({
+      maxParallelUploads: 3, maxUploadBytes: maxBytes, uploadLimitSeconds: 15, downloadLimitSeconds: 75,
+    }) }
+    assert.equal(path, 'ping')
+  }
+  const run = measure(event => {
+    if (event.measuredAt != null) clock += 5001
+  }, send, () => clock, { ...defaults, direction: 'upload', warmup: 0, duration: 5 })
+  await assert.rejects(run, /No measurable transfer/)
+})
