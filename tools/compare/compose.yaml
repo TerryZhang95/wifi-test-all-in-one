@@ -1,0 +1,37 @@
+name: wifi-compare
+services:
+  libre:
+    image: ghcr.io/librespeed/speedtest@sha256:6da3e315d2ec6d01505d183153b3039b473b8d7357910a040e8b98b8963f0d42
+    platform: linux/arm64
+    environment:
+      MODE: standalone
+      TELEMETRY: "false"
+      IPINFO_APIKEY: ""
+    # The classic page sets basic telemetry independently of the backend.
+    command:
+      - bash
+      - -ec
+      - |
+        sed -i '/s.setParameter("telemetry_level", "basic")/c\        s.setParameter("telemetry_level", "off"); s.setParameter("getIp_ispInfo", false);' /speedtest/index-classic.html
+        exec bash /entrypoint.sh
+    ports:
+      - "127.0.0.1:18203:8080"
+  wifi:
+    image: busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+    platform: linux/arm64
+    volumes:
+      - type: bind
+        source: ${WIFI_BINARY:?Set WIFI_BINARY to the absolute executable path}
+        target: /wifi-test
+        read_only: true
+        bind:
+          create_host_path: false
+    command: ["/wifi-test", "-addr", ":8080"]
+    ports:
+      - "127.0.0.1:18202:8080"
+  iperf:
+    image: networkstatic/iperf3@sha256:e449b7d4aa1e06076cb7645308bee5e25f7ad430741aa3e3c1fe2c592d6ea2f6
+    platform: linux/arm64
+    command: ["-s"]
+    ports:
+      - "127.0.0.1:18201:5201"
