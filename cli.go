@@ -5,13 +5,26 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io/fs"
 	"log"
 	"net"
+
+	"github.com/TerryZhang95/wifi-test-all-in-one/internal/version"
 )
 
 func main() {
 	addr := flag.String("addr", ":8080", "HTTP listen address (host:port)")
+	showVersion := flag.Bool("version", false, "print the build version and Git revision")
 	flag.Parse()
+	if *showVersion {
+		root, err := fs.Sub(assets, "web/dist")
+		if err != nil {
+			log.Fatal(err)
+		}
+		build := version.Read(root)
+		fmt.Println(build.Version, build.Revision)
+		return
+	}
 	srv := newHTTPServer()
 	listener, err := net.Listen("tcp", *addr)
 	if err != nil {

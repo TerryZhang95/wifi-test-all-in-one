@@ -11,7 +11,9 @@ SetCompressor /SOLID lzma
 VIProductVersion "${Version}.0"
 VIAddVersionKey "ProductName" "${Name}"
 VIAddVersionKey "FileDescription" "${Name} per-user installer"
-VIAddVersionKey "FileVersion" "${Version}"
+VIAddVersionKey "FileVersion" "${Build}"
+VIAddVersionKey "ProductVersion" "${Build}"
+VIAddVersionKey "Comments" "Git ${Revision}"
 VIAddVersionKey "LegalCopyright" "WiFi Test All-in-One contributors"
 Page instfiles
 UninstPage uninstConfirm
@@ -44,7 +46,7 @@ Section
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\WiFi Test.lnk" "$INSTDIR\WiFi Test.exe"
   WriteRegStr HKCU "${RegKey}" "DisplayName" "${Name}"
-  WriteRegStr HKCU "${RegKey}" "DisplayVersion" "${Version}"
+  WriteRegStr HKCU "${RegKey}" "DisplayVersion" "${Build}"
   WriteRegStr HKCU "${RegKey}" "DisplayIcon" "$INSTDIR\WiFi Test.exe"
   WriteRegStr HKCU "${RegKey}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${RegKey}" "NoModify" 1

@@ -2,21 +2,22 @@
 # Build both desktop installers on macOS. No installation or upload is performed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-for tool in npm go lipo codesign pkgbuild productbuild makensis; do
+for tool in git node npm go lipo codesign pkgbuild productbuild makensis; do
   command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
 done
-version=$(sed -n 's/^const Version = "\(.*\)"/\1/p' internal/version/version.go)
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Expected a numeric product version" >&2; exit 1; }
+npm ci --prefix web --no-audit --no-fund
+npm run build --prefix web
+build=$(node tools/version.mjs --check)
+version=${build%%+*}
+revision=$(git rev-parse HEAD)
 work=$(mktemp -d)
 trap 'find "$work" -depth -delete' EXIT
 app="$work/WiFi Test.app"
 mkdir -p "$app/Contents/MacOS" bin/installers
-prefix="WiFi-Test-$version"
+prefix="WiFi-Test-$build"
 mac="$prefix-macOS-universal.pkg"
 win="$prefix-Windows-x64-Setup.exe"
 
-npm ci --prefix web --no-audit --no-fund
-npm run build --prefix web
 export MACOSX_DEPLOYMENT_TARGET=12.0
 export CGO_CFLAGS="-O2 -g -mmacosx-version-min=12.0"
 export CGO_LDFLAGS="-mmacosx-version-min=12.0"
@@ -33,6 +34,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>$version</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
+<key>WiFiTestCommit</key><string>$revision</string>
 <key>LSMinimumSystemVersion</key><string>12.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSLocalNetworkUsageDescription</key><string>Serve local speed tests to devices on your network.</string>
@@ -47,7 +49,10 @@ productbuild --package "$work/server.pkg" "$work/$mac"
 
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags desktop -trimpath \
   -ldflags="-s -w -H=windowsgui" -o "$work/WiFiTest.exe" .
-makensis -V2 "-DVersion=$version" "-DInput=$work/WiFiTest.exe" "-DOutput=$work/$win" packaging/windows.nsi
+makensis -V2 "-DVersion=$version" "-DBuild=$build" "-DRevision=$revision" "-DInput=$work/WiFiTest.exe" "-DOutput=$work/$win" packaging/windows.nsi
+# Refuse to publish mismatched architectures if the checkout moved mid-build.
+node tools/version.mjs --check >/dev/null
+[[ $(git rev-parse HEAD) == "$revision" ]] || exit 1
 cp "$work/$mac" "$work/$win" bin/installers/
 cd bin/installers
 shasum -a 256 "$mac" "$win" > "$prefix-SHA256SUMS.txt"

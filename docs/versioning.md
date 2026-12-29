@@ -1,23 +1,24 @@
-# Versioning and local builds
+# Build versions
 
-The initial browser test established the **0.1.0** baseline. The first production release will be **1.0.0**. Before then, use the project's three-part convention below. It differs from strict Semantic Versioning because a third-number increment can introduce a feature.
+Every build identifies its source commit. Run `node tools/version.mjs` in the checkout, `./wifi-test --version` on an existing console build or open `/api/info` on the server. The command-line binary and the API also return the full Git revision. A normal build needs no Git installation on the device that runs it.
 
-## Choosing a product version
+## Reading a version
 
-| Position | Meaning during development | When to change it |
-| --- | --- | --- |
-| Third | Delivered build | Increment once when changes merge into the default branch and ship in a new build. A delivery can include several commits and PRs. |
-| Second | Stable development milestone | Increment when a related set of features works together and passes the milestone acceptance checks. Reset the third number to zero. |
-| First | Production maturity | Move to 1.0.0 when the product is ready for its first formal release. Reset both lower numbers. |
+In `0.1.2+g0123456789ab`, the first three numbers identify the product version. The suffix contains the first twelve digits of the Git commit in hexadecimal. Use the full revision for an exact checkout or to compare files. The example hash is illustrative.
 
-For example, if 0.1.1 is the current delivered build, shipping the merged installers advances it to 0.1.2. A later delivery with upload optimizations advances it to 0.1.3. Shipping both changes together uses only 0.1.2. When a delivery also marks a stable milestone, advance directly to 0.2.0.
+- The first number changes for a major release. The first production release will be 1.0.0.
+- The middle number changes for a stable development milestone.
+- The last number advances once for every first-parent commit on main, including merges and documentation changes. Rebuilding a clean commit yields the same identifier. No additional version commit or tag is required.
 
-The same rule applies to fixes and performance improvements. A commit, PR, merge without delivery, documentation update or pre-merge preview alone leaves the product version unchanged. A repeat build of identical source uses a build revision. A private delivery qualifies when the changes have merged and a new build ships.
+The [numbering rule](../tools/version.mjs) counts first-parent steps from [the last 0.1.1 checkout](https://github.com/TerryZhang95/wifi-test-all-in-one/commit/63e8c2a39a701bf74bdee091a243584f53d07060). The next main commit is 0.1.2. A branch advances along its own first-parent history. A merge adds one mainline step regardless of how many branch commits it contains. Different branches and the eventual merge can share the numeric part, so use the complete identifier for build comparisons. Keep main history intact.
 
-## Local workflow
+To start a new series, set the baseline to the main commit immediately before the milestone merge, select the new series and set the baseline patch offset to -1. The merge then produces patch zero. Keep that baseline fixed for the series.
 
-1. Run the [build and verification commands](../README.md#build-from-source) locally. Record the reviewed commit, test evidence and limitations in the PR. Do not use GitHub Actions for this project.
-2. Prepare the next version for the planned delivery and verify it against the merged source before shipping. Keep the server, API, documentation, tests and package labels consistent. Record any HTTP, CLI or measurement changes that affect compatibility or comparison with prior results.
-3. Identify development builds with the short Git commit, for example `0.1.1+gabcdef1`. For a redistributed rebuild of the same commit, add a local revision and record its checksum. Use a monotonically increasing platform-specific installer revision for upgrades. Do not rely on the Git hash to order builds.
-4. Build macOS and Windows packages locally from the same reviewed source. Keep one product version across platforms. Retain build evidence and checksums. Preserve published tags and artifacts.
-5. Before declaring 1.0.0, verify real-device measurements, installation, upgrade and recovery on supported platforms. Document the public compatibility policy for subsequent releases.
+## Building and reviewing
+
+1. Use a full Git checkout. Follow the [source build](../README.md#build-from-source) after changing commits, including server-only changes. The web build writes the identity into the bundle embedded by Go.
+2. A modified checkout produces a `.dirty` suffix. A checkout without the baseline in its first-parent history uses `dev` with a commit suffix if available. A source archive without Git uses `dev`. Fetch complete history to recover numbering in a shallow clone.
+3. Review the current PR diff and its dependencies. Run the relevant tests locally and resolve blocking findings before merging the reviewed head. Retest if it changes. This repository does not rely on GitHub Actions.
+4. Use [desktop packaging](../packaging/README.md) from the clean merged commit. Only distribute the main build as an upgrade. Keep checksums with its installers. Compare numeric versions for upgrade ordering, never hash prefixes.
+
+A build identifier records source provenance. It does not guarantee identical installer bytes after rebuilding, publication, signing or hardware acceptance.
