@@ -18,9 +18,10 @@ import (
 )
 
 const (
-	maxUploadBytes    = 8 << 20
-	defaultBlockBytes = 128 << 10
-	downloadLimit     = 75 * time.Second
+	maxUploadBytes     = 8 << 20
+	maxParallelUploads = 3
+	defaultBlockBytes  = 128 << 10
+	downloadLimit      = 75 * time.Second
 	// WriteTimeout allows HTTP overhead beyond the download deadline.
 	WriteTimeout = downloadLimit + 5*time.Second
 	uploadLimit  = 15 * time.Second
@@ -29,7 +30,7 @@ const (
 var blockSizesBytes = [...]int{16 << 10, 64 << 10, defaultBlockBytes, 256 << 10, 512 << 10, 1 << 20}
 
 type api struct {
-	slots                          chan struct{}
+	slots, downloads               chan struct{}
 	block                          []byte
 	downloadTimeout, uploadTimeout time.Duration
 }
@@ -44,7 +45,9 @@ func New(root fs.FS) http.Handler {
 
 func newAPI() *api {
 	a := &api{
-		slots:           make(chan struct{}, 2),
+		// Allow one overlapping transfer while a cancelled request unwinds.
+		slots:           make(chan struct{}, maxParallelUploads+1),
+		downloads:       make(chan struct{}, 2),
 		block:           make([]byte, blockSizesBytes[len(blockSizesBytes)-1]),
 		downloadTimeout: downloadLimit,
 		uploadTimeout:   uploadLimit,
@@ -81,6 +84,7 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"version":              version.Version,
 			"blockSizesBytes":      blockSizesBytes,
 			"maxUploadBytes":       maxUploadBytes,
+			"maxParallelUploads":   maxParallelUploads,
 			"downloadLimitSeconds": downloadLimit.Seconds(),
 			"uploadLimitSeconds":   uploadLimit.Seconds(),
 		})
@@ -97,7 +101,13 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if method == http.MethodPost {
 			a.upload(w, r)
 		} else {
-			a.download(w, r)
+			select {
+			case a.downloads <- struct{}{}:
+				defer func() { <-a.downloads }()
+				a.download(w, r)
+			default:
+				http.Error(w, "Transfer slots busy", http.StatusTooManyRequests)
+			}
 		}
 	default:
 		http.NotFound(w, r)

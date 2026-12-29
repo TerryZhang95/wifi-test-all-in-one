@@ -41,6 +41,7 @@ func TestRoutes(t *testing.T) {
 	var got map[string]any
 	want := map[string]any{
 		"version": version.Version, "maxUploadBytes": 8388608.0,
+		"maxParallelUploads":   float64(maxParallelUploads),
 		"downloadLimitSeconds": 75.0, "uploadLimitSeconds": 15.0,
 		"blockSizesBytes": []any{16384.0, 65536.0, 131072.0, 262144.0, 524288.0, 1048576.0},
 	}
@@ -108,7 +109,7 @@ func waitSlots(t *testing.T, a *api, n int) {
 	}
 }
 
-// Leave both peers stalled so a blocked socket write or read needs a deadline.
+// Leave the peers stalled so a blocked socket write or read needs a deadline.
 func TestTransferSlots(t *testing.T) {
 	for _, mode := range []string{"disconnect", "timeout"} {
 		t.Run(mode, func(t *testing.T) {
@@ -130,27 +131,40 @@ func TestTransferSlots(t *testing.T) {
 			if _, err := io.ReadFull(res.Body, make([]byte, len(a.block)+1)); err != nil {
 				t.Fatal(err)
 			}
-			conn, err := net.Dial("tcp", s.Listener.Addr().String())
-			if err != nil {
-				t.Fatal(err)
+			// One lingering download must leave room for the advertised upload fan-out.
+			var uploads []net.Conn
+			for range maxParallelUploads {
+				conn, err := net.Dial("tcp", s.Listener.Addr().String())
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer conn.Close()
+				uploads = append(uploads, conn)
+				if _, err := io.WriteString(conn, "POST /api/upload HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/octet-stream\r\nContent-Length: 10\r\n\r\nabc"); err != nil {
+					t.Fatal(err)
+				}
 			}
-			defer conn.Close()
-			if _, err := io.WriteString(conn, "POST /api/upload HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/octet-stream\r\nContent-Length: 10\r\n\r\nabc"); err != nil {
-				t.Fatal(err)
-			}
-			waitSlots(t, a, 2)
+			waitSlots(t, a, maxParallelUploads+1)
+			check(t, a, httptest.NewRequest("GET", "/api/download?blockBytes=0", nil), 429)
 			check(t, a, httptest.NewRequest("POST", "/api/upload", nil), 429)
 			check(t, a, httptest.NewRequest("GET", "/api/ping", nil), 204)
 			if mode == "disconnect" {
 				res.Body.Close()
-				conn.Close()
+				for _, conn := range uploads {
+					conn.Close()
+				}
 			}
 			waitSlots(t, a, 0)
+			if len(a.downloads) != 0 {
+				t.Fatal("download slot leaked")
+			}
 			if mode == "timeout" {
-				conn.SetReadDeadline(time.Now().Add(time.Second))
-				data, _ := io.ReadAll(conn)
-				if bytes.Contains(data, []byte("200 OK")) {
-					t.Fatal("partial upload acknowledged")
+				for _, conn := range uploads {
+					conn.SetReadDeadline(time.Now().Add(time.Second))
+					data, _ := io.ReadAll(conn)
+					if bytes.Contains(data, []byte("200 OK")) {
+						t.Fatal("partial upload acknowledged")
+					}
 				}
 			}
 		})
@@ -203,5 +217,36 @@ func TestInvalidDownloadBlocks(t *testing.T) {
 	}
 	if len(a.slots) != 0 {
 		t.Fatal("invalid download retained a transfer slot")
+	}
+}
+
+func TestDownloadLimit(t *testing.T) {
+	a := newAPI()
+	s := httptest.NewServer(a)
+	defer s.Close()
+	var downloads []*http.Response
+	for range 2 {
+		res, err := s.Client().Get(s.URL + "/api/download")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		if res.StatusCode != 200 {
+			t.Fatal(res.Status)
+		}
+		downloads = append(downloads, res)
+	}
+	// An invalid block bounds the test if the download cap regresses.
+	check(t, a, httptest.NewRequest("GET", "/api/download?blockBytes=0", nil), 429)
+	r := httptest.NewRequest("POST", "/api/upload", strings.NewReader("abc"))
+	r.Header.Set("Content-Type", "application/octet-stream")
+	check(t, a, r, 200)
+	for _, res := range downloads {
+		res.Body.Close()
+	}
+	waitSlots(t, a, 0)
+	check(t, a, httptest.NewRequest("GET", "/api/download?blockBytes=0", nil), 400)
+	if len(a.downloads) != 0 {
+		t.Fatal("download slot leaked")
 	}
 }

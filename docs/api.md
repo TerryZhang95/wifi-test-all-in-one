@@ -14,7 +14,7 @@ Serve the UI and API on one origin. Use HTTP on a trusted local network. The def
 The info response uses seconds for the two limits on transfer time.
 
 ```json
-{"version":"0.1.1","maxUploadBytes":8388608,"downloadLimitSeconds":75,"uploadLimitSeconds":15,"blockSizesBytes":[16384,65536,131072,262144,524288,1048576]}
+{"version":"0.1.1","maxUploadBytes":8388608,"maxParallelUploads":3,"downloadLimitSeconds":75,"uploadLimitSeconds":15,"blockSizesBytes":[16384,65536,131072,262144,524288,1048576]}
 ```
 
 ## Transfer sizes and deadlines
@@ -35,6 +35,10 @@ Reject an empty upload (400), a cross-origin browser request (403), an unsupport
 
 ## Run sequence
 
-Use a single foreground browser and serialize the phases. Bound concurrent transfers on the server (up to two to allow cancellation overlap). Close the download reader before uploading. If a transfer ends early, a request fails or a page becomes hidden, end the run and allow a clean retry. Treat aborted streams as expected on the server.
+Use a single foreground browser and serialize the phases. The server shares four transfer slots across all clients, with at most two downloads. The extra slot beyond the advertised upload count allows a previous request to finish or cancel. Close the download reader before uploading. If a transfer ends early, a request fails or a page becomes hidden, end the run and allow a clean retry. Treat aborted streams as expected on the server.
 
-For the default run, use the [measurement contract](development-plan.md#measurement-contract). Take ten HTTP samples after one warm-up request. Download one continuous stream for a one-second warm-up and ten measured seconds. Exclude reads through the warm-up boundary. Upload bounded requests sequentially with one second of warm-up and ten measured seconds. Start a fresh timing window after the last warm-up acknowledgement. Allow the final measured request to finish within its deadline. Use the worker's actual elapsed time and confirmed bytes. No remote scripts or fonts.
+For the default run, use the [measurement contract](development-plan.md#measurement-contract). Take ten HTTP samples after one warm-up request. Download one continuous stream for a one-second warm-up and ten measured seconds. Exclude reads through the warm-up boundary.
+
+A client may issue up to `maxParallelUploads` simultaneous POSTs in one test. Older clients can continue sending requests sequentially. Use one request at a time on servers that omit this field.
+
+Warm up uploads for one second and wait for all warm-up acknowledgements. Then start one shared ten-second measurement window. Stop issuing requests at the cutoff and wait for all outstanding acknowledgements within their individual deadlines. Verify each response against the size of its own request and count its bytes once. Divide the total confirmed bits by the actual elapsed time through the final acknowledgement. Never sum rates from separate timing windows. No remote scripts or fonts.
