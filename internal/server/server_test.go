@@ -13,6 +13,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/TerryZhang95/wifi-test-all-in-one/internal/version"
 )
 
 func check(t *testing.T, h http.Handler, r *http.Request, want int) *httptest.ResponseRecorder {
@@ -37,7 +39,11 @@ func TestRoutes(t *testing.T) {
 	}
 	info := check(t, h, httptest.NewRequest("GET", "/api/info", nil), 200)
 	var got map[string]any
-	want := map[string]any{"version": "0.1.0", "maxUploadBytes": float64(8388608), "downloadLimitSeconds": 20.0, "uploadLimitSeconds": 15.0}
+	want := map[string]any{
+		"version": version.Version, "maxUploadBytes": 8388608.0,
+		"downloadLimitSeconds": 75.0, "uploadLimitSeconds": 15.0,
+		"blockSizesBytes": []any{16384.0, 65536.0, 131072.0, 262144.0, 524288.0, 1048576.0},
+	}
 	if info.Header().Get("Content-Type") != "application/json" || json.Unmarshal(info.Body.Bytes(), &got) != nil || !reflect.DeepEqual(got, want) {
 		t.Fatal(info.Body)
 	}
@@ -67,6 +73,8 @@ func TestUpload(t *testing.T) {
 		status      int
 	}{
 		{"binary", 3, 3, binary, 200},
+		{"smallest fixed block", 16384, 16384, binary, 200},
+		{"largest fixed block", 1048576, 1048576, binary, 200},
 		{"at limit", maxUploadBytes, maxUploadBytes, binary, 200},
 		{"unknown size", 7, -1, binary, 200},
 		{"empty", 0, 0, binary, 400},
@@ -146,5 +154,54 @@ func TestTransferSlots(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Inspect calls to Write directly because TCP and browsers can split or combine them.
+type blockRecorder struct {
+	*httptest.ResponseRecorder
+	blocks [][]byte
+}
+
+func (w *blockRecorder) Write(p []byte) (int, error) {
+	w.blocks = append(w.blocks, p)
+	if len(w.blocks) == 2 {
+		return 0, io.ErrClosedPipe
+	}
+	return len(p), nil
+}
+
+func TestDownloadBlocks(t *testing.T) {
+	a := newAPI()
+	for _, size := range []int{0, 16384, 65536, 131072, 262144, 524288, 1048576} {
+		path := "/api/download"
+		want := size
+		if size == 0 {
+			want = 131072
+		} else {
+			path += fmt.Sprintf("?blockBytes=%d", size)
+		}
+		w := &blockRecorder{ResponseRecorder: httptest.NewRecorder()}
+		a.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if len(w.blocks) != 2 || len(a.slots) != 0 {
+			t.Fatalf("%s: got %d writes, %d occupied slots", path, len(w.blocks), len(a.slots))
+		}
+		for _, block := range w.blocks {
+			if len(block) != want || &block[0] != &a.block[0] {
+				t.Fatalf("%s: expected %d bytes from shared buffer, got %d bytes", path, want, len(block))
+			}
+		}
+	}
+}
+
+func TestInvalidDownloadBlocks(t *testing.T) {
+	a := newAPI()
+	// Bound the test even if a regression starts streaming an invalid request.
+	a.downloadTimeout = time.Millisecond
+	for _, value := range []string{"", "0", "-16384", "16383", "1048577", "81920", "16KiB", "16384.0", "016384", "%ff", "%zz", "16384&blockBytes=65536", "16384&blockBytes=16384"} {
+		check(t, a, httptest.NewRequest("GET", "/api/download?blockBytes="+value, nil), 400)
+	}
+	if len(a.slots) != 0 {
+		t.Fatal("invalid download retained a transfer slot")
 	}
 }
