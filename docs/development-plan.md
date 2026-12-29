@@ -47,16 +47,18 @@ Keep handler tests independent of generated assets. Develop the UI against a sam
 
 ## Measurement contract
 
-Start with one transfer at a time. The default sequence is idle latency sampling, download, then upload. Use a one-second warm-up and a ten-second target measurement window for each direction. Record actual elapsed time with a monotonic clock. Keep warm-up bytes and time out of the reported rates. Update the screen at most five times per second.
+Run one measurement phase at a time. The default sequence is idle latency sampling, download, then upload. Use a one-second warm-up and a ten-second target measurement window for each direction. Record actual elapsed time with a monotonic clock. Keep warm-up bytes and time out of the reported rates. Update the screen at most five times per second.
 
 | Reading | Calculation |
 | --- | --- |
 | Latency | Warm the HTTP connection, then take the median of 10 sequential successful small request durations in milliseconds. Exclude the warm-up request. |
 | Jitter | Mean absolute difference between consecutive latency samples in acquisition order. Label it as HTTP RTT variation. |
 | Download | Count response body bytes read by the worker during the measured window. Divide the received bits by elapsed seconds and by 1,000,000. |
-| Upload | Send sequential bounded binary requests. Count only bytes confirmed by the server. Time from the start of the first measured request through the last acknowledgement. Include acknowledgement overhead in the documented result. |
+| Upload | Count each measured POST once after its acknowledgement matches its body size. Divide total confirmed bits by the shared elapsed seconds through the last acknowledgement and by 1,000,000. |
 
-For upload, finish the current request at the target boundary and use the actual elapsed time. Reuse a bounded buffer. The live upload number reflects completed requests. Never count bytes merely queued for sending. Report an interrupted phase as incomplete. Discard late events from previous runs.
+Use up to the number of concurrent uploads advertised in [the HTTP contract](api.md#run-sequence). Send one POST at a time if the server omits `maxParallelUploads`. Reuse bounded request bodies.
+
+Wait for all upload warm-up acknowledgements before starting one shared measurement clock. At the target boundary, stop starting new requests and allow each outstanding POST to finish within its deadline. The live upload number reflects completed requests. Never count bytes merely queued for sending. Report an interrupted phase as incomplete. Discard late events from previous runs.
 
 Use decimal Mbps. For example, 12,500,000 bytes transferred in one second should display 100 Mbps. Latency samples of 10, 14, and 11 ms should yield a median of 11 ms and jitter of 3.5 ms.
 
@@ -70,7 +72,7 @@ Use decimal Mbps. For example, 12,500,000 bytes transferred in one second should
 | GET | /api/download | Stream uncompressed binary data until cancellation or a server limit |
 | POST | /api/upload | Consume a bounded binary body and return the actual receivedBytes as JSON |
 
-Before parallel implementation, document exact response fields, request sizes, limits, error codes, and cancellation behavior in `docs/api.md`. Disable caching and compression on measurement routes. Use same-origin requests, reject unexpected upload content types, and avoid permissive CORS. Bound request lifetimes and concurrent transfers. Stop work when a client disconnects.
+See [the HTTP contract](api.md) for response fields, request sizes, limits, error codes and cancellation behavior. Disable caching and compression on measurement routes. Use same-origin requests, reject unexpected upload content types, and avoid permissive CORS. Bound request lifetimes and concurrent transfers. Stop work when a client disconnects.
 
 ## Implementation milestones
 
