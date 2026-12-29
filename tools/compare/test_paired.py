@@ -22,6 +22,21 @@ class PairedTests(unittest.TestCase):
         self.assertEqual(verdict(rows), "Repeat to five pairs")
         self.assertEqual(verdict(rows + rows[:2]), "No stable separation")
 
+    def test_parallel_uses_observed_concurrency_and_own_tcp_reference(self):
+        rows = [
+            {"pair": "1", "mode": m, "upload": v, "streams": n}
+            for m, v, n in [
+                ("docker1", 300, 1), ("docker3", 200, 3),
+                ("ls3", 150, 3), ("wifiAuto", 180, 3),
+            ]
+        ]
+        result = next(percentages(rows, 3))
+        self.assertAlmostEqual(result["wifi_signed"], -10)
+        self.assertAlmostEqual(result["relative"], 20)
+        rows[-1]["streams"] = 1
+        with self.assertRaisesRegex(ValueError, "Expected three streams"):
+            list(percentages(rows, 3))
+
     def test_incomplete_or_duplicate(self):
         r = {"pair": "1", "mode": "docker1", "upload": "100"}
         with self.assertRaises(ValueError):

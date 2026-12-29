@@ -49,6 +49,28 @@ The controller launches one new headless Chrome profile per trial, schedules the
 
 For each TCP test the receiver summary includes the measured window after the omitted second. For each controlled browser trial confirm HTTP/1.1, the effective settings, sizes, final transfer treatment and status counts. Inspect the server logs for HTTP failures. The sampled sockets include idle keep-alive connections. Use the request counters to establish concurrency. A successful HTTP response from the empty PHP endpoint does not provide an independent byte receipt.
 
+### Parallel upload comparison
+
+Use the same pinned services and one current application revision for both the embedded page and the local worker source. For a server that advertises three uploads, compare the actual Auto behavior to LibreSpeed with three concurrent requests. Use a fresh RAW directory separate from the single-stream experiment. Keep all requests on the same computer.
+
+```sh
+export RAW="$PWD/output/parallel"
+python3 tools/compare/run.py 1-docker3 1-wifiAuto 1-ls3 1-wifi 1-lsDefault 1-wifi1
+python3 tools/compare/run.py 2-lsDefault 2-wifi 2-ls3 2-wifiAuto 2-docker3
+python3 tools/compare/run.py 3-wifi 3-lsDefault 3-docker3 3-wifiAuto 3-ls3
+python3 tools/compare/summarize.py "$RAW" "$RAW/trials.csv" --parallel
+python3 tools/compare/paired.py "$RAW/trials.csv" --streams 3
+```
+
+If the ranges overlap, add two alternating rounds before ranking. Then repeat the export and pairing commands.
+
+```sh
+python3 tools/compare/run.py 4-ls3 4-wifiAuto 4-wifi1 4-docker3
+python3 tools/compare/run.py 5-docker3 5-wifi1 5-wifiAuto 5-ls3
+```
+
+Each extra wifi1 trial checks fallback when the observer removes the concurrency field from the API response. The Auto mode leaves the server response intact. Check the measured peak request count and request sizes for each trial. A peak of three does not imply that all three slots were busy continuously. A trial that stays serial cannot be compared to a three-stream baseline. The pairing command rejects such a mismatch. The default pages have distinct timings, transfer sizes and accounting rules. Keep their displayed results separate from the matched comparison.
+
 ## Make the decision
 
 Compute absolute percentage deviation from the same round's Docker single-stream receiver rate. Compare the two ranges over all pairs. If they touch or overlap, add two alternating pairs and repeat the summary commands.
@@ -71,6 +93,6 @@ tools/compare/compare.sh down
 
 ### Reading the CSV
 
-Speeds are decimal Mbps. The bytes column uses each row's labelled source. Browser wall time includes setup and, for full-page tests, every phase. The seconds column covers the measured direction only where available. Controlled LibreSpeed response and abort counts include warm-up. Empty cells mean unavailable or inapplicable.
+Speeds are decimal Mbps. The bytes column uses each row's labelled source. Browser wall time includes setup and, for full-page tests, every phase. The seconds column covers the measured direction only where available. Controlled LibreSpeed response and abort counts include warm-up. Empty cells mean unavailable or inapplicable. The default WiFi Test page does not expose the upload width. For these rows the streams column stays empty, even if the socket samples show several connections.
 
 Browser CPU is the mean summed Chrome process-tree percent sampled once per second during a default run or seconds 3–11 for upload-only runs. Browser peak memory sums resident sizes and can count shared pages multiple times. Native Go uses process samples. iPerf3 reports its own CPU figures. Container peaks are Docker CLI samples over the entire trial, including startup and observation time. These figures exclude the host forwarding process and should not be compared as total system cost.

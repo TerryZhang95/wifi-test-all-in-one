@@ -1,5 +1,6 @@
 """Check each trial, then produce one publishable CSV without machine identifiers."""
 
+import argparse
 import csv
 import json
 import pathlib
@@ -22,7 +23,7 @@ MODES = (
     "ls1",
     "ls3",
 )
-MATCHED = {"wifi1", "ls1", "ls3", "xhr", "fetch"}
+MATCHED = {"wifi1", "wifiAuto", "ls1", "ls3", "xhr", "fetch"}
 
 
 def read(path):
@@ -54,7 +55,7 @@ def container_stats(folder):
 def check(folder):
     pair, mode = folder.name.split("-")
     r = read(folder / "result.json")
-    verify(mode in MODES or mode in ("xhr", "fetch"), folder)
+    verify(mode in MODES or mode in MATCHED, folder)
     row = {"pair": int(pair), "mode": mode}
     row.update(container_stats(folder))
     if (folder / "iperf.json").exists():
@@ -113,6 +114,9 @@ def check(folder):
         )
     if mode not in MATCHED:
         verify(r["download"] > 0, folder)
+        # The uninstrumented default page does not expose Auto's chosen width.
+        if mode in ("wifi", "mac"):
+            row["streams"] = ""
         row.update(download=r["download"], factor=1.06 if mode == "lsDefault" else 1)
         return row
 
@@ -142,7 +146,15 @@ def check(folder):
             warmup_ms=s["warmupMs"],
             bytes=s["bytes"],
         )
-    elif mode == "wifi1":
+    elif mode in ("wifi1", "wifiAuto"):
+        if mode == "wifiAuto" or "peak" in stats:
+            verify(
+                stats["confirmed"] == stats["bytes"]
+                and stats["peak"] in (1, 2, 3)
+                and (mode == "wifiAuto" or stats["peak"] == 1),
+                folder,
+            )
+            row["streams"] = stats["peak"]
         verify(
             r["all8MiBBlob"] and stats["bytes"] % (8 * MIB) == 0
             and r["blocks"] == {"Blob:8388608": stats["bytes"] // (8 * MIB)},
@@ -177,12 +189,12 @@ def check(folder):
     return row
 
 
-def export(raw, dest):
+def export(raw, dest, parallel=False):
     rows = [check(p.parent) for p in sorted(raw.glob("*/result.json"))]
     missing = [
         (i, m)
         for i in range(1, 4)
-        for m in MODES
+        for m in (("docker3", "wifiAuto", "ls3", "wifi", "lsDefault") if parallel else MODES)
         if not any(row["pair"] == i and row["mode"] == m for row in rows)
     ]
     if missing:
@@ -224,4 +236,9 @@ def export(raw, dest):
 
 
 if __name__ == "__main__":
-    export(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("raw", type=pathlib.Path)
+    parser.add_argument("dest", type=pathlib.Path)
+    parser.add_argument("--parallel", action="store_true", help="Check the parallel trial matrix")
+    args = parser.parse_args()
+    export(args.raw, args.dest, args.parallel)
