@@ -11,10 +11,10 @@ Serve the UI and API on one origin. Use HTTP on a trusted local network. The def
 
 ## Fixtures
 
-The info response uses seconds for the two limits on transfer time.
+The info response uses seconds for the two limits on transfer time. The `version` field includes the short commit identifier. The `revision` field contains the full Git commit when available, or an empty string for a source archive. Older servers can omit it. Treat both as display strings. See [build versions](versioning.md). The following values illustrate a clean build.
 
 ```json
-{"version":"0.1.1","maxUploadBytes":8388608,"maxParallelUploads":3,"downloadLimitSeconds":75,"uploadLimitSeconds":15,"blockSizesBytes":[16384,65536,131072,262144,524288,1048576]}
+{"version":"0.1.2+g0123456789ab","revision":"0123456789abcdef0123456789abcdef01234567","maxUploadBytes":8388608,"maxParallelUploads":3,"downloadLimitSeconds":75,"uploadLimitSeconds":15,"blockSizesBytes":[16384,65536,131072,262144,524288,1048576]}
 ```
 
 ## Transfer sizes and deadlines

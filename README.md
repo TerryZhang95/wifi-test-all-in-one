@@ -48,10 +48,11 @@ Build from the repository root on either Apple Silicon or Intel. The frontend bu
 npm ci --prefix web
 npm run build --prefix web
 go build -trimpath -o wifi-test .
+./wifi-test --version
 ./wifi-test
 ```
 
-To install this build for your user account, stop the server with Ctrl+C and follow [the binary installation steps](#install-an-existing-binary) from the repository root. Rebuild both the frontend and executable after UI changes.
+To install this build for your user account, stop the server with Ctrl+C and follow [the binary installation steps](#install-an-existing-binary) from the repository root. Rebuild both the frontend and executable after switching commits, including server-only updates. The [build version](docs/versioning.md) includes the Git revision. To identify a running server, open `/api/info` at its address.
 
 ## Run a test
 

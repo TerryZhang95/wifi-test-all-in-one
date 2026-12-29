@@ -4,7 +4,7 @@ Run `./packaging/build.sh` from the project root on macOS. Install the Go and No
 
 The script bundles the client once and builds the server with the `desktop` tag. Both native launchers use the same embedded assets and HTTP server as the CLI. The macOS app uses AppKit and the Windows executable uses Win32. A standard `go build .` still builds the console application.
 
-Find the universal macOS package, the Windows x64 per-user installer and the SHA-256 manifest under `bin/installers`. The product version comes from [version.go](../internal/version/version.go). Verify the matching manifest before copying a build.
+Find the universal macOS package, the Windows x64 per-user installer and the SHA-256 manifest under `bin/installers`. Use a clean checkout with complete Git history. The [build version](../docs/versioning.md) is computed automatically. Filenames include the commit suffix. Native package version fields use the three numeric components. The macOS Info.plist and Windows installer metadata also carry the full Git revision. Verify the matching manifest before copying a build.
 
 ```sh
 cd bin/installers

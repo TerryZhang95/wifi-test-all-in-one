@@ -30,6 +30,7 @@ const (
 var blockSizesBytes = [...]int{16 << 10, 64 << 10, defaultBlockBytes, 256 << 10, 512 << 10, 1 << 20}
 
 type api struct {
+	build                          version.Info
 	slots, downloads               chan struct{}
 	block                          []byte
 	downloadTimeout, uploadTimeout time.Duration
@@ -38,7 +39,9 @@ type api struct {
 // New shares a transfer budget across all clients and both directions.
 func New(root fs.FS) http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle("/api/", newAPI())
+	a := newAPI()
+	a.build = version.Read(root)
+	mux.Handle("/api/", a)
 	mux.Handle("/", http.FileServer(http.FS(root)))
 	return mux
 }
@@ -81,7 +84,8 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/api/info":
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
-			"version":              version.Version,
+			"version":              a.build.Version,
+			"revision":             a.build.Revision,
 			"blockSizesBytes":      blockSizesBytes,
 			"maxUploadBytes":       maxUploadBytes,
 			"maxParallelUploads":   maxParallelUploads,

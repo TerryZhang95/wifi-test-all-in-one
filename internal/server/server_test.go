@@ -13,8 +13,6 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
-
-	"github.com/TerryZhang95/wifi-test-all-in-one/internal/version"
 )
 
 func check(t *testing.T, h http.Handler, r *http.Request, want int) *httptest.ResponseRecorder {
@@ -40,7 +38,7 @@ func TestRoutes(t *testing.T) {
 	info := check(t, h, httptest.NewRequest("GET", "/api/info", nil), 200)
 	var got map[string]any
 	want := map[string]any{
-		"version": version.Version, "maxUploadBytes": 8388608.0,
+		"version": "dev", "revision": "", "maxUploadBytes": 8388608.0,
 		"maxParallelUploads":   float64(maxParallelUploads),
 		"downloadLimitSeconds": 75.0, "uploadLimitSeconds": 15.0,
 		"blockSizesBytes": []any{16384.0, 65536.0, 131072.0, 262144.0, 524288.0, 1048576.0},
