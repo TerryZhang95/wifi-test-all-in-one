@@ -85,11 +85,26 @@ async function download(info, send, now, report, settings) {
 }
 
 function upload(info, send, now, report, settings) {
-  const buffer = new Uint8Array(settings.blockBytes || Math.min(info.maxUploadBytes, 8 * 1024 ** 2))
+  const maxAutoBytes = 8 * 1024 ** 2
+  const buffer = new Uint8Array(settings.blockBytes || Math.min(info.maxUploadBytes, maxAutoBytes))
   let size = settings.blockBytes || Math.min(buffer.length, 64 * 1024)
+  let fullBody
+  function body() {
+    if (settings.blockBytes || size !== maxAutoBytes) return buffer.subarray(0, size)
+    // Keep one immutable snapshot across size changes, or stick to the original buffer on failure.
+    if (!fullBody) {
+      try {
+        fullBody = new Blob([buffer])
+      } catch {
+        fullBody = buffer
+      }
+    }
+    return fullBody
+  }
+
   async function post() {
     const start = now()
-    const response = await send('upload', 200, info.uploadLimitSeconds * 1000, buffer.subarray(0, size))
+    const response = await send('upload', 200, info.uploadLimitSeconds * 1000, body())
     const { receivedBytes } = await response.json()
     if (receivedBytes !== size) throw new Error('Upload size mismatch. Retry the test.')
     if (!settings.blockBytes) {
