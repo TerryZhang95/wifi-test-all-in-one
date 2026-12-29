@@ -22,6 +22,7 @@ PORTS = {
     "mac": 18204,
     "wifi": 18202,
     "wifi1": 18202,
+    "wifiAuto": 18202,
     "xhr": 18202,
     "fetch": 18202,
     "lsDefault": 18203,
@@ -125,7 +126,7 @@ def browser(mode, directory, server):
                 return true})()"""
         else:
             source = ""
-            if mode == "wifi1":
+            if mode in ("wifi1", "wifiAuto"):
                 header, script = (SOURCE / "measure.js").read_text().split("\n", 1)
                 if not header.startswith("import ") or "./settings.js" not in header:
                     raise ValueError("Check the measurement module import before running wifi1")

@@ -12,19 +12,42 @@
       .map(e => e.nextHopProtocol || 'unknown'))]
   }
 
-  async function wifi(base) {
+  async function wifi(base, single) {
     const original = self.fetch.bind(self)
     const blocks = {}, warmupBlocks = {}
     let measuredAt, lastTime, firstPost
-    self.fetch = (path, options) => {
+    let active = 0, peak = 0, confirmed = 0, lastStartMs
+    self.fetch = async (path, options) => {
+      const target = new URL(path, base)
+      if (path === '/api/info' && single) {
+        // Replay the legacy capability set even when the server supports parallel uploads.
+        const response = await original(target, options)
+        if (!response.ok) return response
+        const info = await response.json()
+        delete info.maxParallelUploads
+        return new Response(JSON.stringify(info), { headers: response.headers })
+      }
       if (path === '/api/upload') {
         firstPost ??= performance.now()
         const counts = measuredAt == null ? warmupBlocks : blocks
         const body = options.body
         const key = body instanceof Blob ? 'Blob:' + body.size : 'Uint8Array:' + body.byteLength
         counts[key] = (counts[key] || 0) + 1
+        if (measuredAt != null) {
+          lastStartMs = performance.now() - measuredAt
+          peak = Math.max(peak, ++active)
+          const response = await original(target, options)
+          const read = response.json.bind(response)
+          response.json = async () => {
+            const ack = await read()
+            confirmed += ack.receivedBytes
+            active--
+            return ack
+          }
+          return response
+        }
       }
-      return original(new URL(path, base), options)
+      return original(target, options)
     }
     const config = { ...defaults, direction: 'upload' }
     const results = await measure(event => {
@@ -32,9 +55,9 @@
     }, undefined, () => (lastTime = performance.now()), config)
     const bytes = Object.entries(blocks).reduce((sum, [key, n]) => sum + Number(key.split(':')[1]) * n, 0)
     const elapsedMs = lastTime - measuredAt
-    if (!bytes || Math.abs(mbps(bytes, elapsedMs) - results.upload) > 0.001) throw Error('Upload accounting mismatch')
+    if (active || bytes !== confirmed || !bytes || Math.abs(mbps(bytes, elapsedMs) - results.upload) > 0.001) throw Error('Upload accounting mismatch')
     return { ...results, elapsedMs, blocks, all8MiBBlob: Object.keys(blocks).length === 1 && !!blocks['Blob:8388608'],
-      stats: { warmupBlocks, warmupMs: measuredAt - firstPost, bytes }, protocols: protocols() }
+      stats: { warmupBlocks, warmupMs: measuredAt - firstPost, bytes, confirmed, peak, lastStartMs }, protocols: protocols() }
   }
 
   async function transport(base, mode) {
@@ -198,8 +221,8 @@
       })
       code = '(' + libre + ')(' + JSON.stringify(base) + ')'
     } else {
-      if (mode === 'wifi1' && source) {
-        code = source + '\n;(' + wifi + ')(' + JSON.stringify(base) + ')'
+      if (['wifi1', 'wifiAuto'].includes(mode) && source) {
+        code = source + '\n;(' + wifi + ')(' + JSON.stringify(base) + ',' + (mode === 'wifi1') + ')'
       } else if (mode === 'fetch' || mode === 'xhr') {
         code = '(' + transport + ')(' + JSON.stringify(base) + ',' + JSON.stringify(mode) + ')'
       } else throw Error('Unknown mode or missing WiFi Test source')

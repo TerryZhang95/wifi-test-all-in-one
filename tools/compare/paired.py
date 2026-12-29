@@ -1,22 +1,25 @@
 """Recompute endpoint-relative percentages from trial rows, preserving the pairing."""
 
+import argparse
 import csv
 import statistics
-import sys
 
 
-def percentages(rows):
+def percentages(rows, streams=1):
+    if streams not in (1, 3):
+        raise ValueError("Expected one or three streams")
+    modes = ("docker1", "wifi1", "ls1") if streams == 1 else ("docker3", "wifiAuto", "ls3")
     rates = {}
     for row in rows:
-        if row["upload"]:
+        if row["mode"] in modes and row["upload"]:
+            if streams == 3 and int(row["streams"]) != streams:
+                raise ValueError(f"Expected three streams for {row['mode']} in round {row['pair']}")
             label = row["pair"], row["mode"]
             if label in rates:
                 raise ValueError(f"duplicate row {label}")
             rates[label] = float(row["upload"])
-    for key in sorted({p for p, m in rates if m in ("ls1", "wifi1", "docker1")}, key=int):
-        ref = rates[key, "docker1"]
-        wifi = rates[key, "wifi1"]
-        ls = rates[key, "ls1"]
+    for key in sorted({p for p, _ in rates}, key=int):
+        ref, wifi, ls = (rates[key, mode] for mode in modes)
         wd = 100 * (wifi / ref - 1)
         ld = 100 * (ls / ref - 1)
         yield {
@@ -48,8 +51,12 @@ def verdict(results):
 
 
 if __name__ == "__main__":
-    with open(sys.argv[1], newline="") as src:
-        results = list(percentages(csv.DictReader(src)))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("csv_file")
+    parser.add_argument("--streams", choices=[1, 3], default=1, type=int)
+    args = parser.parse_args()
+    with open(args.csv_file, newline="") as src:
+        results = list(percentages(csv.DictReader(src), args.streams))
     if not results:
         raise SystemExit("No matched trials")
     print(" ".join(results[0]))
