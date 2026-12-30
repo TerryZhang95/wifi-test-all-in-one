@@ -1,8 +1,16 @@
 # Apple Silicon preview packaging
 
-Run `./packaging/build.sh` from the project root in a native terminal on an Apple Silicon Mac. Use a clean checkout with history through the [numbering baseline](../docs/versioning.md), Xcode Command Line Tools and the Go and Node toolchains from the [source build](../README.md#build-from-source). The build downloads npm packages and the pinned iPerf3 source. No Windows toolchain, NSIS, Intel build, Homebrew library or separate iPerf3 installation is needed.
+Use an Apple Silicon Mac with Xcode Command Line Tools and the Go and Node.js toolchains listed in [Contributing](../CONTRIBUTING.md#set-up-a-working-copy). Start from a clean Git checkout with history through the [numbering baseline](../docs/versioning.md). Source archives lack the Git revision required for packaging.
 
-The script builds the web assets, the Go AppKit launcher with the `desktop` tag and a separate arm64 iPerf3 executable. The app and installer target macOS 12 or later. A normal `go build .` still builds the console program. The script does not install the app or publish the package.
+Run this command from the repository root in an arm64 terminal.
+
+```sh
+./packaging/build.sh
+```
+
+The build downloads npm packages and the pinned iPerf3 source. It builds the engine locally, so you can package the app without installing iPerf3 separately.
+
+The script builds the web assets, the Go AppKit launcher with the `desktop` tag and a separate arm64 iPerf3 executable. The app and installer target macOS 12 or later. For the browser-only console program, follow the [source build](../README.md#build-from-source). The script does not install the app or publish the package.
 
 ## App icon
 
@@ -12,7 +20,7 @@ The installer includes the [shared Sample Gate icon](../assets/brand/README.md) 
 
 [ESnet iPerf3 3.22.2](https://github.com/esnet/iperf/releases/tag/3.22.2) ships unpatched. [The source pin](iperf3.json) records the [official release archive](https://downloads.es.net/pub/iperf/iperf-3.22.2.tar.gz), its published SHA-256 and the digest of the archive's full LICENSE. When changing the pin, verify the digest against the upstream release asset and review the license again. GitHub's automatically generated source snapshots have different hashes.
 
-The build checks the archive before extraction and links libiperf statically into `Contents/MacOS/iperf3`. OpenSSL and iPerf3 authentication are disabled. Use only a trusted local network. The app includes `WiFi-Test-LICENSE.txt`, `Go-LICENSE.txt`, `Preact-LICENSE.txt` and `iperf3-LICENSE.txt` in `Contents/Resources`. The engine is ad hoc signed first, followed by the app. The installer has no Developer ID signature or notarization. macOS may block this private preview.
+The build checks the archive before extraction and links libiperf statically into `Contents/MacOS/iperf3`. OpenSSL and iPerf3 authentication are disabled. Use only a trusted local network. The app includes `WiFi-Test-LICENSE.txt`, `Go-LICENSE.txt`, `Preact-LICENSE.txt` and `iperf3-LICENSE.txt` in `Contents/Resources`. The engine is ad hoc signed first, followed by the app. The installer has no Developer ID signature or notarization. macOS may block this preview installer.
 
 ## Check a package without installing
 
@@ -22,11 +30,11 @@ Run the following checks from the project root after building. The last digest s
 
 ```sh
 version=$(node tools/version.mjs --check)
-cd "bin/installers/$(git rev-parse HEAD)"
-cat build.json
-shasum -a 256 -c "WiFi-Test-$version-SHA256SUMS.txt"
+dir="bin/installers/$(git rev-parse HEAD)"
+cat "$dir/build.json"
+(cd "$dir" && shasum -a 256 -c "WiFi-Test-$version-SHA256SUMS.txt")
 work=$(mktemp -d)
-pkgutil --expand-full "WiFi-Test-$version-macOS-arm64.pkg" "$work/expanded"
+pkgutil --expand-full "$dir/WiFi-Test-$version-macOS-arm64.pkg" "$work/expanded"
 app="$work/expanded/server.pkg/Payload/WiFi Test.app"
 engine="$app/Contents/MacOS/iperf3"
 codesign --verify --strict "$engine"

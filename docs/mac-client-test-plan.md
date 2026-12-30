@@ -30,4 +30,4 @@
 
 ## 验收方法
 
-运行 `npm test --prefix web` 和 `npm run build --prefix web`。分别运行普通和带 `desktop` 标签的 `go vet`、`go test -race -count=1`，桌面集成测试使用包内 iPerf3。浏览器联合验证使用临时数据，核对表单、实际请求、图表和磁盘文件。复核 PR 后从合并的 main 提交打包，使用包内程序复测。本机回环验证只证明功能可用，不能推断真实 Wi-Fi 性能。
+运行 `npm test --prefix web` 和 `npm run build --prefix web`。分别运行普通和带 `desktop` 标签的 `go vet`、`go test -race -count=1`，桌面集成测试使用包内 iPerf3。浏览器联合验证使用临时数据，核对表单、实际请求、图表和磁盘文件。需要验证安装包时，按[打包指南](../packaging/README.md)解包，使用包内程序复测。本机回环验证只证明功能可用，不能推断真实 Wi-Fi 性能。
