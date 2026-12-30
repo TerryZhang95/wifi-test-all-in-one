@@ -1,6 +1,8 @@
 /** @jsxImportSource preact */
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { active, comparable, localTime, receiverRow, summary, validRecord } from './native.js'
+import { active, comparable, localTime, receiverRow, summary } from './native.js'
+import { allHistoryIDs, historyPage, removeRecords, selectRecords } from './history.js'
+import './history.css'
 import { directions } from './settings.js'
 import { Icon, format } from './display.jsx'
 import { ComparisonChart, SpeedChart } from './chart.jsx'
@@ -139,15 +141,15 @@ function Compare({ records }) {
   </section>
 }
 
-function Record({ record, toggle, checked, limit, disabled, action }) {
+function Record({ record, toggle, checked, compared, compare, limit, disabled, action }) {
   const [open, setOpen] = useState(false)
   const { spec, savedAt, note, selfTest, id, fileName } = record
   const { values } = summary(record)
   const time = localTime(savedAt)
   return <div class="record">
     <div class="record-row">
-      <label class="compare-check"><input type="checkbox" aria-label={'Compare ' + fileName} checked={checked}
-        disabled={!checked && limit} onChange={toggle} /></label>
+      <label class="compare-check"><input type="checkbox" aria-label={'Select ' + fileName} checked={checked}
+        disabled={disabled} onChange={toggle} /></label>
       <div class="record-meta">
         <b>{time} · {spec.protocol === 'udp' ? 'UDP' : 'TCP'} · {phases[record.phase]}</b>
         <p>{selfTest && 'Self-test · '}{spec.address}:{spec.port} · ↓ {format(values.download)}　↑ {format(values.upload)} Mbps</p>
@@ -155,6 +157,8 @@ function Record({ record, toggle, checked, limit, disabled, action }) {
       </div>
       <div class="record-actions">
         <button class="advanced" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Close' : 'View'}</button>
+        <button class="advanced" aria-label={'Compare ' + fileName} aria-pressed={compared}
+          disabled={disabled || (!compared && limit)} onClick={compare}>{compared ? '✓ Compare' : 'Compare'}</button>
         <button class="advanced" disabled={disabled} onClick={() => action('reveal', id)}>Show in Finder</button>
         <button class="advanced danger" disabled={disabled} onClick={() => {
           if (confirm(`Move ${fileName} saved on ${time} to the Trash? Exported copies will be kept.`)) action('remove', id)
@@ -171,63 +175,126 @@ function Record({ record, toggle, checked, limit, disabled, action }) {
   </div>
 }
 
+const emptySelection = { selected: new Set(), across: false }
+
 export function History({ engine, refresh }) {
-  const [records, setRecords] = useState([])
-  const [selected, setSelected] = useState([])
-  const [next, setNext] = useState('')
+  const [{ records, next, trail, skipped }, setPage] = useState({ records: [], trail: [] })
+  const [chosen, setChosen] = useState([])
+  const [{ selected, across }, setSelection] = useState(emptySelection)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [skipped, setSkipped] = useState(0)
-  const generation = useRef(0)
-  async function load(before) {
-    const current = ++generation.current
+  const [notice, setNotice] = useState('')
+  const work = useRef({ active: false, refresh: false })
+  const count = records.filter(r => selected.has(r.id)).length
+  const full = count > 0 && count === records.length
+  const more = !!next || trail.length > 0
+
+  function select(items, checked) {
+    const ids = selectRecords(selected, items, checked)
+    setSelection({ selected: ids, across: across && ids.size > 0 })
+  }
+
+  // A new test may finish while a delete is in flight. Serialize reads and
+  // mutations so a late response cannot restore just-deleted rows.
+  async function run(fn, preserveNotice = false) {
+    const state = work.current
+    if (state.active) return
+    state.active = true
     setBusy(true)
-    setError('')
+    if (!preserveNotice) {
+      setError('')
+      setNotice('')
+    }
     try {
-      const page = await engine.history(before)
-      if (generation.current !== current) return
-      const items = (page.records ?? []).filter(validRecord)
-      setRecords(previous => before ? previous.concat(items) : items)
-      if (!before) setSelected(ids => ids.filter(id => items.some(r => r.id === id)))
-      setNext(page.next)
-      setSkipped((page.skipped ?? 0) + (page.records?.length ?? 0) - items.length)
+      await fn()
     } catch (e) {
-      if (generation.current === current) setError(e.message)
+      setError(e.message)
     } finally {
-      if (generation.current === current) setBusy(false)
+      state.active = false
+      setBusy(false)
+      if (state.refresh) {
+        state.refresh = false
+        run(() => show([], true), true)
+      }
     }
   }
-  useEffect(() => {
-    load()
-    return () => { generation.current++ }
-  }, [engine, refresh])
-  async function action(name, id) {
-    setBusy(true)
-    setError('')
-    try {
-      await engine[name](id)
-      if (name === 'remove') {
-        setRecords(items => items.filter(r => r.id !== id))
-        setSelected(ids => ids.filter(item => item !== id))
-        if (id === next) await load()
-      }
-    } catch (e) { setError(e.message) }
-    finally { setBusy(false) }
+
+  async function show(cursors, retainVisible = false) {
+    const page = await historyPage(engine, cursors)
+    setPage(page)
+    setSelection(previous => {
+      if (previous.across) return previous
+      if (!retainVisible) return emptySelection
+      const keep = page.records.filter(r => previous.selected.has(r.id))
+      return { selected: new Set(keep.map(r => r.id)), across: false }
+    })
   }
-  const chosen = selected.map(id => records.find(r => r.id === id)).filter(Boolean)
+
+  useEffect(() => {
+    if (work.current.active) work.current.refresh = true
+    else run(() => show([]))
+  }, [engine, refresh])
+
+  function selectAll() {
+    run(async () => {
+      const ids = await allHistoryIDs(engine)
+      setSelection({ selected: ids, across: ids.size > 0 })
+    })
+  }
+
+  function action(name, id) {
+    if (name === 'reveal') return run(() => engine.reveal(id))
+    const ids = id ? new Set([id]) : new Set(selected)
+    if (!ids.size) return
+    if (!id && !confirm(`Move ${ids.size} selected test file${ids.size === 1 ? '' : 's'} ${across ? 'across pages' : 'on this page'} to the Trash? Exported copies will be kept.`)) return
+    run(async () => {
+      const { removed, failed } = await removeRecords(engine, ids)
+      const keep = new Set([...selected].filter(item => !removed.has(item)))
+      setSelection({ selected: keep, across: across && keep.size > 0 })
+      setChosen(items => items.filter(item => !removed.has(item.id)))
+      setPage(page => ({ ...page, records: page.records.filter(item => !removed.has(item.id)) }))
+      setNotice(`Moved ${removed.size} of ${ids.size} to the Trash.`)
+      if (failed.size) setError(`${failed.size} failed. Check file permissions and try again.`)
+      await show(!id && across ? [] : trail, true)
+    })
+  }
+
   return <section class="history">
     <div class="title">
       <h2>Test history</h2>
-      <button class="advanced" disabled={busy} onClick={() => load()}>Refresh</button>
+      <button class="advanced" disabled={busy} onClick={() => run(() => show([]))}>Refresh</button>
     </div>
-    <p>Each test is saved on this Mac as a JSON file. Select 2–4 to compare.</p>
+    <p>Each test is saved on this Mac as a JSON file. Use Compare on 2–4 tests, even on different pages.</p>
+    {(records.length > 0 || more || selected.size > 0) && <div class="history-tools">
+      <div>
+        <label><input type="checkbox" disabled={busy || !records.length} checked={full}
+          ref={node => { if (node) node.indeterminate = count > 0 && !full }}
+          onChange={e => select(records, e.currentTarget.checked)} />Select page</label>
+        {full && more && !across && <button class="advanced" disabled={busy} onClick={selectAll}>Select all pages</button>}
+        {across && selected.size > 0 && <span>{selected.size} selected across pages</span>}
+        {selected.size > 0 && <>
+          <button class="advanced danger" disabled={busy} onClick={() => action('remove')}>Delete selected ({selected.size})</button>
+          <button class="advanced" disabled={busy} onClick={() => setSelection(emptySelection)}>Clear selection</button>
+        </>}
+        {!!chosen.length && <button class="advanced" onClick={() => setChosen([])}>Clear comparison ({chosen.length})</button>}
+      </div>
+      {more && <nav aria-label="History pages">
+        <button class="advanced" disabled={busy || !trail.length} onClick={() => run(() => show(trail.slice(0, -1)))}>Previous</button>
+        <span aria-live="polite">Page {trail.length + 1}</span>
+        <button class="advanced" disabled={busy || !next} onClick={() => run(() => show([...trail, next]))}>Next</button>
+      </nav>}
+    </div>}
+    {notice && <p role="status">{notice}</p>}
     {error && <p role="alert">{error}</p>}
     {skipped > 0 && <p class="warning">Skipped {skipped} unreadable files.</p>}
     {chosen.length > 1 && <Compare records={chosen} />}
-    {!records.length && !error && <p>{busy ? 'Loading…' : 'No saved tests yet.'}</p>}
-    {records.map(record => <Record key={record.id} record={record} action={action} checked={selected.includes(record.id)}
-      disabled={busy} limit={selected.length >= 4} toggle={() => setSelected(ids => ids.includes(record.id)
-        ? ids.filter(id => id !== record.id) : [...ids, record.id])} />)}
-    {next && <button class="advanced" disabled={busy} onClick={() => load(next)}>Load older</button>}
+    {!records.length && !error && <p>{busy ? 'Loading…' : more ? 'No readable tests on this page.' : 'No saved tests yet.'}</p>}
+    {records.map(record => {
+      const compared = chosen.some(r => r.id === record.id)
+      return <Record key={record.id} record={record} action={action} checked={selected.has(record.id)}
+        disabled={busy} toggle={e => select([record], e.currentTarget.checked)}
+        compared={compared} limit={chosen.length >= 4}
+        compare={() => setChosen(compared ? chosen.filter(r => r.id !== record.id) : [...chosen, record])} />
+    })}
   </section>
 }

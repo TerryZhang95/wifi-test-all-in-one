@@ -38,7 +38,7 @@ type page struct {
 }
 
 const (
-	pageSize  = 30
+	pageSize  = 10
 	maxRecord = 512 << 10
 	fileTime  = "20060102-150405.000000000"
 )

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Icon } from './display.jsx'
 import { directions, estimate } from './settings.js'
-import { active, defaults, localAddress, localControl, observe, rememberedPeer, selfTest, serverRequest, summary, validAddress, validBitrate, validPort } from './native.js'
+import { active, applySettings, protocolDefaults, localAddress, localControl, observe, rememberedPeer, selfTest, serverRequest, summary, validAddress, validBitrate, validPort } from './native.js'
 import { describe, Display, exportResult, History } from './results.jsx'
 import { Discovery, LocalServers, useNetwork } from './network.jsx'
 import logo from './wifi.svg'
@@ -31,15 +31,37 @@ function seconds(settings) {
 function Settings({ value, apply, close }) {
   const dialog = useRef()
   const [draft, setDraft] = useState(value)
+  const udp = draft.protocol === 'udp'
+  const valid = !udp || validBitrate(draft.bitrate)
   useEffect(() => { dialog.current.showModal() }, [])
   return <dialog ref={dialog} onClose={close} aria-labelledby="settings-title">
-    <form onSubmit={e => { e.preventDefault(); apply(draft); dialog.current.close() }}>
+    <form onSubmit={e => {
+      e.preventDefault()
+      if (!valid) return
+      apply(draft)
+      dialog.current.close()
+    }}>
       <div class="heading">
-        <h2 id="settings-title">Test settings</h2>
-        <button type="button" class="restore" onClick={() => setDraft({ ...defaults, protocol: value.protocol, bitrate: value.protocol === 'udp' ? 10 : 0 })}>Restore defaults</button>
+        <h2 id="settings-title">{draft.protocol.toUpperCase()} settings</h2>
+        <button type="button" class="restore" onClick={() => setDraft(protocolDefaults[draft.protocol])}>Restore defaults</button>
       </div>
       <div class="fields">
-        {Object.entries(options).filter(([key]) => key !== 'streams' || draft.protocol === 'tcp').map(([name, [label, choices]]) =>
+        {udp && <>
+          <div class="udp-target">
+            <label>Target Mbps
+              <input name="bitrate" inputMode="numeric" value={draft.bitrate} aria-invalid={!valid}
+                aria-describedby="target-help" onInput={e => setDraft({ ...draft, bitrate: e.target.value })} />
+            </label>
+            {[10, 50, 100].map(bitrate => <button type="button" key={bitrate}
+              aria-pressed={Number(draft.bitrate) === bitrate} onClick={() => setDraft({ ...draft, bitrate })}>
+              {bitrate}
+            </button>)}
+          </div>
+          <p id="target-help" role={valid ? undefined : 'alert'}>{valid ?
+            'One UDP stream. Choose a preset or enter 1–1000 Mbps.' :
+            'Enter a whole target speed from 1 to 1000 Mbps.'}</p>
+        </>}
+        {Object.entries(options).filter(([key]) => key !== 'streams' || !udp).map(([name, [label, choices]]) =>
           <label key={name}>{label}
             <select name={name} value={draft[name]} onChange={e =>
               setDraft({ ...draft, [name]: name === 'direction' ? e.target.value : Number(e.target.value) })}>
@@ -54,7 +76,7 @@ function Settings({ value, apply, close }) {
       <div class="actions">
         <output>About {seconds(draft)} s</output>
         <button type="button" onClick={() => dialog.current.close()}>Cancel</button>
-        <button>Apply</button>
+        <button disabled={!valid}>Apply</button>
       </div>
     </form>
   </dialog>
@@ -112,7 +134,9 @@ export function Native({ engine }) {
   const [leaving, setLeaving] = useState(null)
   const restored = useRef(false)
   const [host, setHost] = useState({ port: 5201 })
-  const [settings, setSettings] = useState(defaults)
+  const [protocol, setProtocol] = useState('tcp')
+  const [preferences, setPreferences] = useState(protocolDefaults)
+  const settings = preferences[protocol]
   const [editing, setEditing] = useState(false)
   const [note, setNote] = useState('')
   const [advertise, setAdvertise] = useState(false)
@@ -168,7 +192,8 @@ export function Native({ engine }) {
       setAdvertise(!!current.advertise)
     } else {
       setClient({ address, port })
-      setSettings({ ...defaults, ...params })
+      setProtocol(params.protocol || 'tcp')
+      setPreferences(previous => applySettings(previous, params))
       setNote(current.note ?? '')
     }
   }, [current?.id])
@@ -201,13 +226,13 @@ export function Native({ engine }) {
     setClient({ ...client, ...values })
   }
   const hosting = running && current.spec.role === 'server'
-  const serverAction = !hosting ? 'Allow connections' : pending ? 'Stopping…' :
-    current.phase === 'starting' ? 'Starting…' : 'Allowing connections'
+  const serverAction = !hosting ? 'Start listening' : pending ? 'Stopping…' :
+    current.phase === 'starting' ? 'Starting…' : 'Listening'
   const startLabel = server ? (task.externalServer ? 'Check again' : 'Start server') :
     task.phase === 'complete' ? 'Test again' : 'Start test'
   const fields = <ServerFields host={host} addresses={addresses} disabled={locked}
-    update={values => { if (server) change(); setHost({ ...host, ...values }) }}
-    advertise={advertise} setAdvertise={value => { if (server) change(); setAdvertise(value) }} />
+    update={values => { change(); setHost({ ...host, ...values }) }}
+    advertise={advertise} setAdvertise={value => { change(); setAdvertise(value) }} />
 
   function startServer() {
     if (locked) return
@@ -235,9 +260,7 @@ export function Native({ engine }) {
     if (!validPort(port)) return setInvalid('Enter a port from 1024 to 65535.')
     setInvalid('')
     setNotice('')
-    if (udp && !validBitrate(settings.bitrate)) return setInvalid('Enter a whole target speed from 1 to 1000 Mbps.')
-    adapter.current.start({ role: 'client', address, port: Number(port), ...settings,
-      bitrate: udp ? Number(settings.bitrate) : 0, note: note.trim() })
+    adapter.current.start({ role: 'client', address, port: Number(port), ...settings, note: note.trim() })
   }
 
   return <div class="native">
@@ -248,43 +271,34 @@ export function Native({ engine }) {
     {!current ? <article class="loading" role="status">{error || 'Connecting to WiFi Test…'}</article> :
       !info.available ? <article class="loading" role="alert">{info.error} Install WiFi Test for Apple Silicon and reopen the app.
         To run an HTTP quick test, choose browser mode in the Mac app.</article> : <>
-        {info.roles?.includes('server') !== false && <>
-          <div class="roles modes" role="group" aria-label="This Mac">
-            <button disabled={pending || offline || (running && !hosting)} aria-pressed={!server}
-              onClick={switchToClient}>Client<span>{hosting ? 'Stop server and switch' : 'Connect to a server'}</span></button>
-            <button disabled={locked || !addresses.length} aria-pressed={server}
-              onClick={startServer}>Server<span>{serverAction} · {host.address || 'Select IP'}:{host.port}</span></button>
-          </div>
-          {!server && <details class="server-options configuration">
-            <summary>Server settings</summary>
-            {fields}
-            <p>Choosing Server starts listening on this address. Only allow connections on a trusted network.</p>
-          </details>}
-        </>}
+        {info.roles?.includes('server') !== false && <div class="roles modes" role="group" aria-label="This Mac">
+          <button disabled={pending || offline || (running && !hosting)} aria-pressed={!server}
+            onClick={switchToClient}>Client<span>{hosting ? 'Stop server and switch' : 'Connect to a server'}</span></button>
+          <button disabled={locked || !addresses.length} aria-pressed={server}
+            title="Start listening on this Mac. Only allow connections on a trusted network."
+            onClick={startServer}>Server<span>{serverAction} · {host.address || 'Select IP'}:{host.port}</span></button>
+        </div>}
         <article class={running ? 'workspace busy' : 'workspace'}>
           <form class="configuration" onSubmit={start}>
-            <div class="title">
-              <h2>{server ? 'iPerf3 server' : 'Test connection'}</h2>
-              {!server && <button type="button" disabled={locked} aria-haspopup="dialog" class="advanced" onClick={() => setEditing(true)}>
-                <Icon name="settings" />Settings
-              </button>}
-            </div>
-            {server ? <p>Use Ethernet when available. Stop the server to change its settings.</p> : <>
+            {server ? <>
+              <h2>iPerf3 server</h2>
+              <p>{hosting ? 'Stop the server to change its settings.' : 'Choose an interface and port before starting.'} Use Ethernet when available.</p>
+            </> : <>
               <div class="roles protocols" role="group" aria-label="Protocol">
-                {['tcp', 'udp'].map(protocol => <button type="button" key={protocol} disabled={locked}
-                  aria-pressed={protocol === settings.protocol} onClick={() => {
-                    if (settings.protocol === protocol) return
+                {['tcp', 'udp'].map(key => <button type="button" key={key} disabled={locked}
+                  aria-pressed={key === protocol} onClick={() => {
+                    if (key === protocol) return
                     change()
-                    setSettings({ ...settings, protocol, streams: 1, bitrate: protocol === 'udp' ? 10 : 0 })
-                  }}>{protocol.toUpperCase()}</button>)}
+                    setProtocol(key)
+                  }}>{key.toUpperCase()}</button>)}
               </div>
-              {udp && <div class="udp-target">
-                <label>Target Mbps<input inputMode="numeric" disabled={locked} placeholder="1–1000" value={settings.bitrate}
-                  onInput={e => { change(); setSettings({ ...settings, bitrate: e.target.value }) }} /></label>
-                {[10, 50, 100].map(bitrate => <button type="button" class="advanced" key={bitrate} disabled={locked}
-                  aria-pressed={Number(settings.bitrate) === bitrate}
-                  onClick={() => { change(); setSettings({ ...settings, bitrate }) }}>{bitrate}</button>)}
-              </div>}
+              <div class="protocol-settings">
+                <button type="button" disabled={locked} aria-haspopup="dialog" class="advanced" onClick={() => setEditing(true)}>
+                  <Icon name="settings" />{protocol.toUpperCase()} settings
+                </button>
+                <p>{describe(settings)}</p>
+                <p>{settings.duration} s each · {settings.warmup} s warm-up · {settings.runs} {settings.runs === 1 ? 'run' : 'runs'} · RTT {settings.latency ? 'on' : 'off'}</p>
+              </div>
             </>}
             {server ? fields : <div class="endpoint">
               <label>Server IPv4
@@ -305,8 +319,7 @@ export function Native({ engine }) {
                 value={note} onInput={e => { change(); setNote(e.target.value) }} /></label>
               <div class="route">
                 <b>{self ? 'Local connection' : task.path || (validAddress(address) && preview?.path) || 'This Mac'} → {address ? address + ':' + port : 'Server'}</b>
-                <p>{describe(settings)}</p>
-                <p>{settings.runs} {settings.runs === 1 ? 'run' : 'runs'} · About {seconds(settings)} s{settings.latency && ' · RTT on'}</p>
+                <p>About {seconds(settings)} s</p>
               </div>
             </>}
             {task.discoveryError && <p role="alert">{task.discoveryError}</p>}
@@ -328,7 +341,10 @@ export function Native({ engine }) {
         </div>}
         {!server && transport.history && <History engine={transport} refresh={running ? null : current.savedAt || current.id} />}
       </>}
-    {editing && !locked && <Settings value={settings} apply={next => { change(); setSettings(next) }} close={() => setEditing(false)} />}
+    {editing && !locked && <Settings value={settings} apply={next => {
+      change()
+      setPreferences(previous => applySettings(previous, next))
+    }} close={() => setEditing(false)} />}
     {info && <footer>WiFi Test {info.version} · Native iPerf3</footer>}
   </div>
 }

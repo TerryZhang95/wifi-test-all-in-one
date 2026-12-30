@@ -5,6 +5,8 @@
 .chart-key span { display: inline-flex; align-items: center; gap: 6px }
 .chart-key span::before { content: ""; width: 12px; border-radius: 2px; height: 3px; background: #2365dc }
 .chart-key .upload::before { background: #7842cd }
+.chart-key.paired span::before { width: 22px }
+.chart-key.paired .upload::before { background: linear-gradient(to right, #7842cd 8px, transparent 8px 14px, #7842cd 14px) }
 .chart-key select { width: auto; font-size: 13px; height: 40px }
 .speed-chart figcaption { min-height: 18px }
 .chart-cursor { position: absolute; width: 1px; height: 1px; clip-path: inset(50%) }

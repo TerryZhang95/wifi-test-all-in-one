@@ -1,6 +1,6 @@
 /** @jsxImportSource preact */
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { overlay, plot } from './chart.js'
+import { overlay, plot, ratesAt } from './chart.js'
 import { format } from './display.jsx'
 import { directions } from './settings.js'
 import './chart.css'
@@ -44,8 +44,9 @@ export function SpeedChart({ spec, samples, run, native = false }) {
   const [selected, setSelected] = useState(null)
   useEffect(() => { setSelected(null) }, [latest, series.length === 0])
   const current = Math.min(selected || latest, latest)
-  return <Plot data={plot(spec, series, current)} run={current}>
-    <div class="chart-key">
+  const paired = native && spec.direction === 'both'
+  return <Plot data={plot(spec, series, current, native)} run={current} paired={paired}>
+    <div class={paired ? 'chart-key paired' : 'chart-key'}>
       {['download', 'upload'].filter(dir => dir === spec.direction || spec.direction === 'both').map(dir =>
         <span key={dir} class={dir}>{directions[dir]}{native && dir === 'upload' && ' (sender)'}</span>)}
       {latest > 1 && <select aria-label="Chart run" value={current} onChange={e => setSelected(Number(e.target.value))}>
@@ -55,7 +56,7 @@ export function SpeedChart({ spec, samples, run, native = false }) {
   </Plot>
 }
 
-function Plot({ data, run, count, children }) {
+function Plot({ data, run, count, paired, children }) {
   const { segments, seconds, ceiling } = data
   const [time, setTime] = useState(null)
   const [width, setWidth] = useState(450)
@@ -70,12 +71,19 @@ function Plot({ data, run, count, children }) {
   const x = t => left + (right - left) * t / seconds
   const y = v => bottom - v / ceiling * 144
   const points = segments.flatMap(s => s.points).sort((a, b) => a.from - b.from)
-  // Multiple tests overlap. Give keyboard users one stop per measured second.
-  const steps = count ? Array.from({ length: Math.max(1, Math.min(30, Math.round(seconds))) }, (_, i) => i + .5)
+  // Overlapping curves share one keyboard stop per second. Don't skip missing
+  // seconds or add duplicate stops as upload samples arrive after download.
+  const measured = paired ? points.reduce((end, p) => Math.max(end, p.to), 0) : seconds
+  const steps = count || paired ? Array.from({ length: Math.max(1, Math.min(30, Math.round(measured))) }, (_, i) => i + .5)
     : points.map(p => (p.from + p.to) / 2)
   const contains = p => time >= p.from && time <= p.to
   const hit = time == null ? null : points.find(contains)
   let reading = hit && `${directions[hit.direction]} · ${label(hit.from)}–${label(hit.to)} s · ${format(hit.mbps)} Mbps`
+  const inspectPair = paired && time != null && time >= 0 && time <= seconds && points.length > 0
+  if (inspectPair) {
+    const { download, upload } = ratesAt(points, time, seconds)
+    reading = `${label(time)} s · Download ${format(download)} · Upload ${format(upload)} Mbps`
+  }
   if (count && hit) {
     reading = label(time) + ' s · ' + Array.from({ length: count }, (_, i) => {
       const p = segments.find(s => s.index === i && s.points.some(contains))?.points.find(contains)
@@ -105,19 +113,23 @@ function Plot({ data, run, count, children }) {
         const a = points[0], b = points.at(-1)
         const path = 'M' + x(a.from) + ' ' + y(a.mbps) + points.map(p =>
           ' L' + x((p.from + p.to) / 2) + ' ' + y(p.mbps)).join('') + ' L' + x(b.to) + ' ' + y(b.mbps)
-        return <g key={i} fill={color}>
-          {!count && <path d={path + ' V' + bottom + ' H' + x(a.from) + ' Z'} opacity=".09" />}
-          <path d={path} stroke={color} stroke-dasharray={patterns[index]} stroke-width="2.4" fill="none" stroke-linejoin="round" />
-          <circle cx={x(b.to)} cy={y(b.mbps)} r="3.2" />
+        const dashed = paired && direction === 'upload'
+        return <g key={i} fill={color} data-direction={direction}>
+          {!count && !paired && <path d={path + ' V' + bottom + ' H' + x(a.from) + ' Z'} opacity=".09" />}
+          {dashed && <path d={path} stroke="white" stroke-dasharray="10 4" stroke-dashoffset="1" stroke-width="5" fill="none" />}
+          <path d={path} stroke={color} stroke-dasharray={dashed ? '8 6' : patterns[index]} stroke-width="2.4" fill="none" stroke-linejoin="round" />
+          {dashed ? <rect x={x(b.to) - 3} y={y(b.mbps) - 3} width="6" height="6" fill="white" stroke={color} stroke-width="2" />
+            : <circle cx={x(b.to)} cy={y(b.mbps)} r="3.2" />}
         </g>
       })}
       {!segments.length && <text x={(left + right) / 2} y="98" text-anchor="middle">No samples yet</text>}
-      {hit && <line x1={x(time)} x2={x(time)} y1="22" y2={bottom} stroke="#536589" stroke-dasharray="3 3" />}
+      {(inspectPair || hit) && <line x1={x(time)} x2={x(time)} y1="22" y2={bottom} stroke="#536589" stroke-dasharray="3 3" />}
     </svg>
     {points.length > 0 && <input class="chart-cursor" type="range" aria-label="Inspect chart samples"
       min="0" max={steps.length - 1} value={Math.max(0, steps.indexOf(time))} aria-valuetext={reading || 'First sample'}
       onFocus={() => setTime(steps[0])} onBlur={() => setTime(null)}
       onInput={e => setTime(steps[Number(e.target.value)])} />}
-    <figcaption>{reading || 'Measured time · Warm-up and pauses excluded'}</figcaption>
+    <figcaption>{reading || (paired ? 'Download runs first, then upload. Both curves start at 0 s.'
+      : 'Measured time · Warm-up and pauses excluded')}</figcaption>
   </figure>
 }

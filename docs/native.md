@@ -11,7 +11,7 @@ app="/Applications/WiFi Test.app"
 "$app/Contents/MacOS/iperf3" -s -B 127.0.0.1 -p 15201
 ```
 
-In Client, wait for `127.0.0.1:15201` under **iPerf3 listening on this Mac** or click **Refresh**. Click **Use** and verify the address and port. This reads the macOS listening sockets without sending traffic or requiring Bonjour. It does not start a test. Start a test, reopen the dashboard during a transfer and check the download and upload results. Cancel a second test, then repeat it. Stop the Terminal server with Ctrl+C. For the other role, use **Server settings** to select the loopback interface and port 15201, then click **Server**. This starts the listener only. Start a CLI client with the same port.
+In Client, wait for `127.0.0.1:15201` under **iPerf3 listening on this Mac** or click **Refresh**. Click **Use** and verify the address and port. This reads the macOS listening sockets without sending traffic or requiring Bonjour. It does not start a test. Start a test, reopen the dashboard during a transfer and check the download and upload results. Cancel a second test, then repeat it. Stop the Terminal server with Ctrl+C. For the other role, check the displayed interface before clicking **Server**. The listener starts immediately. On a trusted network, choose **Stop server** to edit the interface and port, select loopback and port 15201, then click **Start server**. Start a CLI client with the same port.
 
 ```sh
 "$app/Contents/MacOS/iperf3" -c 127.0.0.1 -p 15201 -P 1 -O 1 -t 10 -J
@@ -35,7 +35,7 @@ The bundled WiFiTest executable prints its build number with `--version` and sou
 | GET `/api/native/network?address=…` | Preview the route to a directly connected IPv4 target. Without a target, read available radio metrics. |
 | POST `/api/native/browse` | Start or stop optional Bonjour browsing with `{"enabled":true}` or `{"enabled":false}`. |
 | GET `/api/native/peers` | Return eligible discovered peers while browsing. Polling keeps the subscription open. After one idle minute it is released. |
-| GET `/api/native/history` | Return the latest 30 saved tasks, an optional `next` cursor for `?before=…`, and the number of skipped unreadable records. |
+| GET `/api/native/history` | Return up to 10 saved tasks per page, newest first, an optional `next` cursor for `?before=…`, and the number of skipped unreadable records. |
 | POST `/api/native/reveal` | Reveal one managed result in Finder by task ID. |
 | POST `/api/native/delete` | Move one managed result to Trash by task ID. Neither endpoint accepts paths. |
 
@@ -51,6 +51,10 @@ Server requests use `role`, `address` and `port`. Optional `advertise: true` reg
 
 Client requests add `direction`, `streams`, `duration`, `warmup`, `runs`, `protocol` (tcp or udp), `latency` and an optional `note` up to 240 characters. UDP requires an integer `bitrate` in Mbps. Older clients that omit the protocol or the latency flag use TCP or disable probes respectively. The host checks the target against current interfaces at launch. See [engine behavior and limits](../internal/iperf/README.md).
 
+Each protocol keeps its own applied settings while the page is open. The UDP form starts at 100 Mbps and the TCP form at one stream. Both default to one run, ten measured seconds per direction, one second of warm-up, and latency measurement enabled. The native chart aligns the two sequential directions at zero seconds in live and historical views.
+
 The browser polls the task snapshot and redraws its measured intervals on refresh. The host collects wireless samples during a Wi-Fi test even when the tab closes. A route change suppresses RTT comparisons. Local self-tests are marked separately. Idle and loaded RTTs are medians of replies from the same endpoint. The HTTP guest service cannot use these controls.
 
 A terminal client task writes one schema 1 JSON file including all rounds, saved time, build, note, addresses and available statistics. History includes completed, failed and cancelled tasks. Save time appears in local time to the second. Filenames use UTC plus a task ID. Records persist across restarts and port changes. If saving fails, export a copy from the dashboard before starting another test. Old browser-only history is not automatically imported.
+
+History uses the last visible record ID as the next page cursor. Bulk selection can include the current page or all pages. The browser snapshots the selected IDs and uses the existing authenticated delete request for each after one confirmation. Comparison uses a separate selection of two to four records. See the [macOS client test plan](mac-client-test-plan.md) for coverage.
