@@ -2,9 +2,11 @@ package control
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -145,4 +147,41 @@ func TestPrivateAPI(t *testing.T) {
 		t.Fatal("missing engine not reported")
 	}
 	check(start(valid), 503)
+}
+
+func TestRepeatStartKeepsManagedServer(t *testing.T) {
+	path := os.Getenv("IPERF3")
+	if path == "" {
+		t.Skip("set IPERF3 to the bundled binary")
+	}
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	endpoint := ln.Addr().String()
+	req := startRequest{Spec: iperf.Spec{Role: "server", Address: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port}}
+	ln.Close()
+	c := controller{engine: iperf.New(path)}
+	defer c.engine.Close()
+	c.engine.SetOnFinish(c.finish)
+	first, err := c.start(req, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := c.start(req, nil)
+	if err != nil || first.ID != second.ID || first.StartedAt != second.StartedAt {
+		t.Fatalf("duplicate start: %v %v %v", first.ID, second.ID, err)
+	}
+	req.Advertise = true
+	if _, err := c.start(req, nil); err != iperf.ErrBusy {
+		t.Fatalf("unexpected configuration change: %v", err)
+	}
+	if err := c.engine.Cancel(first.ID); err != nil {
+		t.Fatal(err)
+	}
+	ln, err = net.Listen("tcp4", endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln.Close()
 }

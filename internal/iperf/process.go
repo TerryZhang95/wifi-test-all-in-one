@@ -46,6 +46,7 @@ func (e event) message() string {
 
 // The reader owns Wait. A consumer that stops early must cancel and join it.
 type process struct {
+	pid     int
 	events  chan event
 	done    chan struct{}
 	cancel  context.CancelFunc
@@ -64,7 +65,7 @@ func (m *Manager) launch(parent context.Context, args ...string) (*process, erro
 		cancel()
 		return nil, err
 	}
-	p := &process{events: make(chan event), done: make(chan struct{}), cancel: cancel}
+	p := &process{pid: cmd.Process.Pid, events: make(chan event), done: make(chan struct{}), cancel: cancel}
 	go func() {
 		defer close(p.done)
 		defer close(p.events)

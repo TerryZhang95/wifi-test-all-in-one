@@ -42,6 +42,16 @@ type snapshot struct {
 func (c *controller) start(req startRequest, local []endpoint) (snapshot, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	// Two dashboard tabs can select the same role before their next poll.
+	// Return the existing listener without changing its owner or publication.
+	if req.Role == "server" {
+		live := c.engine.Snapshot()
+		if live.Spec == req.Spec && c.current.Advertise == req.Advertise &&
+			(live.Phase == "starting" || live.Phase == "listening" || live.Phase == "connected") {
+			return c.enrich(live), nil
+		}
+	}
+	req.LocalTarget = req.Role == "client" && isLocal(local, req.Address)
 	s, err := c.engine.Start(req.Spec)
 	if err != nil {
 		return snapshot{}, err
@@ -49,7 +59,7 @@ func (c *controller) start(req startRequest, local []endpoint) (snapshot, error)
 	c.current = snapshot{Snapshot: s, Schema: 1, Info: c.build, EngineVersion: c.engineVersion,
 		Note: strings.TrimSpace(req.Note), Advertise: req.Advertise, StartedAt: time.Now()}
 	if req.Role == "client" {
-		c.current.SelfTest = isLocal(local, req.Address)
+		c.current.SelfTest = req.LocalTarget
 		c.sample(network.Inspect(req.Address, ""))
 		c.timer = time.AfterFunc(time.Second, func() { c.tick(s.ID) })
 	} else if req.Advertise {

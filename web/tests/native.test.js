@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
-import { comparable, localTime, validBitrate, validRecord, defaults, localAddress, localControl, observe, receiverRow, selfTest, summary, validAddress, validPort } from '../src/native.js'
+import { comparable, localTime, validBitrate, validRecord, defaults, localAddress, localControl, observe, rememberedPeer, serverRequest, receiverRow, selfTest, summary, validAddress, validPort } from '../src/native.js'
 
 const spec = { role: 'client', address: '192.168.0.2', port: 5201, ...defaults }
 const warmup = { spec, id: 'a', seq: 1, phase: 'warmup', direction: 'download', run: 1 }
@@ -232,4 +232,25 @@ test('edited history files cannot request an unbounded run list or summary', () 
   assert.equal(validRecord({ ...complete, run: 1e12 }), false)
   assert.equal(validRecord({ ...complete, spec: { ...spec, runs: 1e12 } }), false)
   assert.equal(validRecord({ ...complete, samples: [{ run: 1e12 }] }), false)
+})
+
+test('only a valid remote peer is restored after opening the dashboard', () => {
+  const addresses = [{ address: '192.168.1.21' }]
+  for (const address of ['127.0.0.1', '192.168.1.21', 'invalid']) {
+    assert.deepEqual(rememberedPeer({ address, port: 52756 }, addresses), { address: '', port: 5201 })
+  }
+  const remote = { address: '192.168.1.20', port: 5234 }
+  assert.deepEqual(rememberedPeer(remote, addresses), remote)
+})
+
+test('entering Server binds the chosen local endpoint and never advertises loopback', () => {
+  const lan = { address: '192.168.1.21', port: '5432' }
+  const loopback = { address: '127.0.0.1', port: 5201 }
+  const addresses = [lan, loopback]
+  assert.deepEqual(serverRequest(lan, addresses, true),
+    { role: 'server', address: lan.address, port: 5432, advertise: true })
+  assert.deepEqual(serverRequest(loopback, addresses, true),
+    { role: 'server', ...loopback, advertise: false })
+  assert.equal(serverRequest(lan, [loopback], false), null)
+  assert.equal(serverRequest({ ...lan, port: '0' }, addresses, false), null)
 })
