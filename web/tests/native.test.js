@@ -1,0 +1,144 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { setImmediate } from 'node:timers/promises'
+import { defaults, localAddress, localControl, observe, receiverRow, summary, validAddress, validPort } from '../src/native.js'
+
+const spec = { role: 'client', address: '192.168.0.2', port: 5201, ...defaults }
+const warmup = { spec, id: 'a', seq: 1, phase: 'warmup', direction: 'download', run: 1 }
+const running = { ...warmup, seq: 2, phase: 'running', elapsed: 4, mbps: null }
+const complete = { ...running, seq: 3, phase: 'complete', results: [
+  { run: 1, direction: 'download', mbps: 3267.12, seconds: 10, bytes: 4083900000 },
+  { run: 1, direction: 'upload', mbps: 70, seconds: 10, bytes: 87500000 },
+] }
+
+test('IPv4, custom port and same-host warnings distinguish a listener from a client', () => {
+  for (const input of ['127.0.0.1', '192.168.1.50']) assert.ok(validAddress(input))
+  for (const input of ['host', '1.2.3', '0.0.0.256', '127.01.0.1', '1.2.3.4:5201']) assert.ok(!validAddress(input))
+  for (const port of [1024, '5201', 65535]) assert.ok(validPort(port))
+  for (const port of [1023, '5e03', '5201.5', 65536]) assert.ok(!validPort(port))
+  const addresses = [{ name: 'en0', address: spec.address }]
+  assert.ok(localAddress(spec.address, addresses))
+  assert.ok(!localAddress(spec.address, addresses, true))
+  assert.ok(localAddress('127.0.0.1', addresses, true))
+})
+
+test('only complete receiver rows count, independent of live speed or dial range', () => {
+  assert.deepEqual(summary({ ...complete, mbps: 99 }).values, { download: 3267.12, upload: 70 })
+  const multi = { ...complete, spec: { ...spec, runs: 3 },
+    results: [2, 0, 1].flatMap(i => complete.results.map(r => ({ ...r, run: i + 1, mbps: r.mbps + i }))) }
+  assert.deepEqual(summary(multi).values, { download: 3268.12, upload: 71 })
+  assert.equal(summary(multi).complete, true)
+  assert.equal(summary({ ...multi, phase: 'error' }).complete, false)
+  assert.equal(summary({ ...multi, results: multi.results.slice(1) }).complete, false)
+  assert.equal(summary({ ...complete, results: complete.results.concat(complete.results) }).complete, false)
+  assert.equal(summary({ ...complete, results: [{ ...complete.results[0], mbps: null }, complete.results[1]] }).complete, false)
+  assert.deepEqual(summary({ ...complete, spec: { ...spec, direction: 'upload' } }).values, { upload: 70 })
+})
+
+test('loopback adapter isolates the session token and sends fixed commands', async () => {
+  const calls = []
+  const engine = localControl(async (path, options) => {
+    calls.push({ path, ...options })
+    return Response.json(path.endsWith('/info') ? { available: true, token: 'session' } : running)
+  })
+  assert.deepEqual(await engine.capabilities(), { available: true })
+  await engine.snapshot()
+  await engine.start(spec)
+  await engine.cancel('a')
+  assert.deepEqual(calls.map(c => c.path), ['info', 'status', 'start', 'cancel'].map(s => '/api/native/' + s))
+  assert.deepEqual(calls[0].headers, {})
+  for (const call of calls.slice(1)) {
+    assert.equal(call.headers['X-WiFi-Token'], 'session')
+    assert.equal(call.redirect, 'error')
+  }
+  assert.deepEqual(JSON.parse(calls[2].body), spec)
+  assert.deepEqual(JSON.parse(calls[3].body), { id: 'a' })
+})
+
+// Deterministic client-only engine. No browser, command line or loopback service required.
+async function simulate(t, snapshots, overrides = {}) {
+  const updates = []
+  let tick
+  const engine = {
+    capabilities: async () => ({ available: true, roles: ['client'] }),
+    snapshot: async () => snapshots.shift(),
+    start: async () => warmup,
+    cancel: async id => ({ ...running, id, seq: 4, phase: 'cancelled' }),
+    ...overrides,
+  }
+  const control = observe(engine, state => updates.push(state), callback => { tick = callback })
+  t.after(control.close)
+  await setImmediate()
+  return { ...control, state: () => updates.at(-1), poll: () => tick() }
+}
+
+test('duplicate starts, missing live rate, late sequences, completion and retry', async t => {
+  let starts = 0
+  const sim = await simulate(t, [{ phase: 'idle' }, running, warmup, complete], {
+    start: async () => ({ ...warmup, id: ++starts === 1 ? 'a' : 'b' }),
+  })
+  assert.deepEqual(sim.state().info.roles, ['client'])
+  sim.start(spec)
+  sim.start(spec)
+  await setImmediate()
+  assert.equal(starts, 1)
+  await sim.poll()
+  assert.equal(sim.state().current.mbps, null)
+  await sim.poll()
+  assert.equal(sim.state().current.phase, 'running')
+  await sim.poll()
+  assert.equal(sim.state().current.phase, 'complete')
+  sim.start(spec)
+  await setImmediate()
+  assert.equal(sim.state().current.id, 'b')
+})
+
+test('refresh restores a live test and cancellation supersedes an outstanding status read', async t => {
+  let finish
+  const delayed = new Promise(resolve => { finish = resolve })
+  const sim = await simulate(t, [running, delayed])
+  const stale = sim.poll()
+  sim.cancel()
+  await setImmediate()
+  finish(complete)
+  await stale
+  assert.equal(sim.state().current.phase, 'cancelled')
+  assert.equal(sim.state().current.id, 'a')
+})
+
+test('lost start response blocks another start until the host confirms its state', async t => {
+  let calls = 0
+  const sim = await simulate(t, [{ phase: 'idle' }, running], {
+    start: async () => { calls++; throw new Error('disconnected') },
+  })
+  sim.start(spec)
+  await setImmediate()
+  assert.equal(sim.state().offline, true)
+  sim.start(spec)
+  assert.equal(calls, 1)
+  await sim.poll()
+  assert.equal(sim.state().offline, false)
+  assert.equal(sim.state().current.phase, 'running')
+})
+
+test('listener can stop while waiting or connected, with client starts locked out', async t => {
+  const listener = { spec: { role: 'server', address: spec.address, port: 5201 }, id: 's', seq: 1, phase: 'listening' }
+  const sim = await simulate(t, [listener, { ...listener, seq: 2, phase: 'connected' }])
+  sim.start(spec)
+  assert.equal(sim.state().current.phase, 'listening')
+  await sim.poll()
+  assert.equal(sim.state().current.phase, 'connected')
+  sim.cancel()
+  await setImmediate()
+  assert.equal(sim.state().current.id, 's')
+  assert.equal(sim.state().current.phase, 'cancelled')
+})
+
+test('show the current download during upload without borrowing results from another run', () => {
+  const upload = { ...running, direction: 'upload', spec: { ...spec, runs: 3 }, run: 2,
+    results: [...complete.results, { ...complete.results[0], run: 2, mbps: 903 }] }
+  assert.deepEqual(receiverRow(upload, 2), { download: 903 })
+  assert.deepEqual(receiverRow(upload, 3), {})
+  assert.equal(summary(upload).rows.length, 1)
+  assert.equal(summary(upload).complete, false)
+})
