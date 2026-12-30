@@ -21,7 +21,8 @@ func localLinks() -> String {
         var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
         if getnameinfo(address, socklen_t(address.pointee.sa_len), &host, socklen_t(host.count),
                        nil, 0, NI_NUMERICHOST) == 0 {
-            cidrs.insert("\(String(cString: host))/\(bits)")
+            let ip = String(decoding: host.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+            cidrs.insert("\(ip)/\(bits)")
         }
     }
     return cidrs.sorted().joined(separator: ",")
