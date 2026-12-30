@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { active, comparable, localTime, receiverRow, summary, validRecord } from './native.js'
 import { directions } from './settings.js'
 import { Icon, format } from './display.jsx'
-import { SpeedChart } from './chart.jsx'
+import { ComparisonChart, SpeedChart } from './chart.jsx'
 
 const phases = {
   idle: 'Ready', latency: 'Measuring idle latency', starting: 'Connecting…',
@@ -114,18 +114,22 @@ function Compare({ records }) {
     <h3>Compare tests</h3>
     <p>{match ? 'Changes in Mbps from the first selected test.' :
       'Side by side only. Differences require completed tests with the same settings and path, excluding self-tests.'}</p>
+    {match && <ComparisonChart key={records[0].id} records={records} />}
     <div class="table-scroll">
       <table>
         <thead><tr><th>Saved</th><th>Test</th><th>Download (Mbps)</th><th>Upload (Mbps)</th></tr></thead>
-        <tbody>{records.map(r => {
+        <tbody>{records.map((r, index) => {
           const { values } = summary(r)
           return <tr key={r.id}>
-            <th scope="row">{localTime(r.savedAt)}<br />{r.note || r.fileName}</th>
+            <th scope="row">{match && <b>#{index + 1} · </b>}{localTime(r.savedAt)}<br />{r.note || r.fileName}</th>
             <td>{r.path} · {r.spec.address}:{r.spec.port}<br />{describe(r.spec)}</td>
             {['download', 'upload'].map(key => {
               const delta = values[key] - baseline[key]
               return <td key={key}>{format(values[key])}
                 {match && r !== records[0] && Number.isFinite(delta) && <div>{delta > 0 && '+'}{delta.toFixed(2)}</div>}
+                {r.spec.protocol === 'udp' && r.results?.filter(row => row.direction === key).map(row =>
+                  <small key={row.run}>Run {row.run} · {metric(row.lostPercent == null ? null : format(row.lostPercent), '%')} loss
+                    {' · '}{metric(row.jitterMs?.toFixed(3), ' ms')} jitter</small>)}
               </td>
             })}
           </tr>

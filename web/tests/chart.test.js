@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { plot } from '../src/chart.js'
+import { overlay, plot } from '../src/chart.js'
 
 const spec = { direction: 'both', duration: 5, warmup: 1, runs: 3 }
 const first = { direction: 'download', run: 1, start: 0, end: 1, mbps: 100 }
@@ -18,4 +18,19 @@ test('missing measurements never become zero and HTTP final intervals can exceed
   assert.equal(seconds, 10.5)
   assert.equal(segments[0].points.length, 1)
   assert.equal(plot(spec, [], 1).segments.length, 0)
+})
+
+test('overlay aligns the selected direction and run, keeping gaps and stable legend colors', () => {
+  const upload = { ...first, direction: 'upload', run: 2, mbps: 4 }
+  const records = [
+    { spec, samples: [first, upload, { ...upload, start: 2, end: 3 }] },
+    { spec, samples: [first] },
+    { spec, samples: [{ ...upload, mbps: 6 }] },
+    { spec, samples: [{ ...upload, mbps: 8 }] },
+  ]
+  const { segments, seconds, ceiling } = overlay(records, 'upload', 2)
+  assert.deepEqual(segments.map(s => s.index), [0, 0, 2, 3])
+  assert.deepEqual(segments.map(s => s.points[0].from), [0, 2, 0, 0])
+  assert.equal(seconds, 5)
+  assert.ok(ceiling >= 8 && ceiling < 100)
 })

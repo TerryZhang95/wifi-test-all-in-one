@@ -9,3 +9,10 @@
 .speed-chart figcaption { min-height: 18px }
 .chart-cursor { position: absolute; width: 1px; height: 1px; clip-path: inset(50%) }
 .chart-cursor:focus-visible + figcaption { outline: 2px solid #4058c8; outline-offset: 2px }
+.overlay { margin: 16px auto; max-width: 820px }
+.overlay-controls, .overlay-key { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 6px 18px }
+.overlay-controls select { width: auto }
+.overlay-key { margin: 8px 0 14px; font-size: 13px }
+.overlay-key span { max-width: 100%; display: flex; align-items: center; gap: 5px }
+.overlay-key svg, .overlay-key b { flex: none }
+.comparison td small { display: block; margin: 4px 0; font-size: 12px }
