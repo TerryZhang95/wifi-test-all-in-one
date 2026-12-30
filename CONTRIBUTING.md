@@ -4,6 +4,10 @@ Use the [architecture guide](docs/architecture.md) to locate the code for a chan
 
 For platform changes, follow the [acceptance checklist](docs/platform-plan.md) and the build instructions for [Windows](docs/windows.md), [iOS](docs/ios.md) or [Android](docs/android.md). Run [embedded engine tests](mobile/engine/README.md) on a Mac, then run `mobile/build.sh macos` and `python3 mobile/smoke.py` to check the bridge. Report target OS, architecture and which checks actually ran. Separate cross-compilation results from device measurements.
 
+## Language
+
+Write GitHub issues and pull requests in English, including titles, descriptions, comments and reviews. Repository documentation and the application continue to support both English and Simplified Chinese.
+
 ## Report a problem
 
 Search the existing issues first. Include the build version, operating system, browser, test mode, reproduction steps, expected result and actual result. For measurement problems, include the protocol, direction and whether the traffic used loopback, Wi-Fi or Ethernet. A loopback run checks functionality only.
