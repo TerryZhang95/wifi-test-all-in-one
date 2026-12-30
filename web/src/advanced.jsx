@@ -25,6 +25,7 @@ export function Advanced({ settings, apply, close }) {
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     ref.current.showModal()
+    ref.current.querySelector('h2').focus()
     let active = true
     serverInfo().then(data => { if (active) setInfo(data) }, () => { if (active) setFailed(true) })
     return () => { active = false }
@@ -42,7 +43,7 @@ export function Advanced({ settings, apply, close }) {
   return <dialog ref={ref} aria-labelledby="advanced-title" onClose={close}>
     <form onSubmit={submit}>
       <div class="heading">
-        <h2 id="advanced-title">Advanced</h2>
+        <h2 tabIndex="-1" id="advanced-title">Advanced</h2>
         <button type="button" class="restore" onClick={() => setDraft(defaults)}>Restore defaults</button>
       </div>
       <div class="fields">
@@ -54,6 +55,7 @@ export function Advanced({ settings, apply, close }) {
             return <div key={key}>
               <label>{label}
                 <select name={key} value={draft[key]} aria-invalid={!available}
+                  aria-describedby={available ? undefined : 'advanced-invalid'}
                   onChange={e => setDraft({ ...draft, [key]: key === 'direction' ? e.target.value : Number(e.target.value) })}>
                   {!available && <option value={draft[key]} disabled>Unavailable</option>}
                   {options[key].map(n => <option key={n} value={n}>{option(key, n)}</option>)}
@@ -63,12 +65,12 @@ export function Advanced({ settings, apply, close }) {
                 <p>HTTP payload or server write size. Wi-Fi frame size is controlled by the network stack.</p>}
             </div>
           })}
-        {info && !valid && <p role="alert">Change unavailable options to match this server.</p>}
+        {info && !valid && <p id="advanced-invalid" role="alert">Change unavailable options to match this server.</p>}
       </div>
       <div class="actions">
         <output>About {estimate(draft)} s</output>
         <button type="button" onClick={() => ref.current.close()}>Cancel</button>
-        <button disabled={!valid} type="submit">Apply</button>
+        <button class="primary" disabled={!valid} type="submit">Apply</button>
       </div>
     </form>
   </dialog>

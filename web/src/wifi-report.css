@@ -1,5 +1,29 @@
-.radio .radio-heading, .radio .radio-period, .radio .radio-empty, .radio .table-scroll { grid-column: 1 / -1 }
-.radio-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 14px }
-.radio-heading strong { color: #172953; font-size: 14px }
-.radio .radio-period { text-align: left }
-.radio .radio-empty { padding: 4px 0; text-align: left }
+.radio {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px 12px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: .8125rem;
+  line-height: 1.54;
+  color: var(--muted);
+}
+.rtt + .radio { margin-top: 0; border-top: none }
+.radio :is(.radio-heading, .radio-period, .radio-empty, .table-scroll) { grid-column: 1 / -1 }
+.radio-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.radio-heading h3 { margin: 0; font-size: 1rem; line-height: 1.5; font-weight: 600; color: var(--text) }
+.radio-period, .radio-empty { margin-top: -8px }
+.radio b { display: block; margin-top: 4px; font-size: .9375rem; font-weight: 600; line-height: 1.4; color: var(--text) }
+@container measurements (max-width: 25rem) {
+  .radio { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
+@container measurements (max-width: 13rem) {
+  .radio { grid-template-columns: minmax(0, 1fr) }
+}

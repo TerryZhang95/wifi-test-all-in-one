@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { inspect, inspectionStops, scale } from '../src/wifi-chart-model.js'
+import { inspect, inspectionStops, metrics, plotBounds, radio, recordDashes, scale, tickLabels, uploadDash } from '../src/wifi-chart-model.js'
 import { wifiSeries } from '../src/wifi-series.js'
 
 const at = second => new Date(1760000000000 + second * 1000).toISOString()
@@ -49,4 +49,25 @@ test('unit-specific axes fit throughput, negative readings and zero without mixi
   assert.deepEqual(scale([], ['rssi']), [-100, -20])
   const flat = scale([{ metric: 'download', points: [{ value: 0 }] }], ['download'])
   assert.ok(flat[0] === 0 && flat[1] > 0)
+})
+
+test('the same legend identifies directions, wireless metrics and stable record indices without color', () => {
+  assert.equal(metrics.download.color, 'var(--plot-down)')
+  assert.equal(metrics.upload.color, 'var(--plot-up)')
+  assert.deepEqual(radio.map(key => [metrics[key].mark, metrics[key].color]), [
+    ['R', 'var(--plot-rssi)'], ['N', 'var(--plot-noise)'], ['S', 'var(--plot-snr)'], ['T', 'var(--plot-tx)'],
+  ])
+  assert.equal(uploadDash, '8 6')
+  assert.deepEqual(recordDashes, ['', '8 3', '2 4', '9 4 2 4'])
+})
+
+test('axes reserve space at both edges and thin time labels when zoomed or narrow', () => {
+  const rates = tickLabels(0, 120000, 4)
+  const signal = tickLabels(-105, -25, 4)
+  assert.deepEqual(rates, ['0', '30000', '60000', '90000', '120000'])
+  assert.deepEqual(signal, ['-105', '-85', '-65', '-45', '-25'])
+  assert.deepEqual(plotBounds(1440, 30, rates, signal), { left: 56, right: 1394, columns: 4 })
+  assert.deepEqual(plotBounds(320, 30, signal, rates), { left: 46, right: 264, columns: 2 })
+  assert.deepEqual(plotBounds(180, 900.45, rates, signal), { left: 56, right: 134, columns: 1 })
+  assert.equal(plotBounds(360, 1200.45, rates, signal).columns, 2)
 })

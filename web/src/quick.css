@@ -1,0 +1,82 @@
+.quick-panel { text-align: center; padding-block: 32px }
+.quick-speed {
+  position: relative;
+  width: min(100%, 24rem);
+  padding: 12px 20px;
+  margin: 0 auto 20px;
+}
+.quick-speed::before,.quick-speed::after {
+  content: '';
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border: 0 solid var(--edge);
+}
+.quick-speed::before { left: 0; top: 0; border-width: 2px 0 0 2px }
+.quick-speed::after { right: 0; bottom: 0; border-width: 0 2px 2px 0 }
+.quick-speed [role=status] { color: var(--secondary); font-weight: 500 }
+.quick-speed[data-phase=download] [role=status] { color: var(--plot-down) }
+.quick-speed[data-phase=upload] [role=status] { color: var(--plot-up) }
+.quick-reading {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: clamp(2.75rem, 7vw, 4rem);
+  font-weight: 700;
+  line-height: 1.07;
+  letter-spacing: -.035em;
+  margin-top: 4px;
+}
+.quick-reading small { font-size: clamp(1rem, 2vw, 1.125rem) }
+.quick-panel .speed-chart { max-width: 680px; margin: 0 auto 20px }
+.quick-action {
+  width: min(100%, 220px);
+  min-height: var(--target-primary);
+  font-size: 1rem;
+  border-radius: var(--radius-block);
+}
+.quick-feedback { min-height: 1.5rem; margin: 8px auto 0; max-width: 34rem }
+.timing {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--secondary);
+  font-size: .8125rem;
+}
+.quick-panel dl {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+  padding-top: 24px;
+  margin-top: 8px;
+  row-gap: 20px;
+}
+.quick-panel dl > div { border-inline-start: 1px solid var(--line); min-width: 0 }
+.quick-panel dl > div:first-child { border-color: transparent }
+.quick-panel dt,.quick-panel dd { justify-content: center }
+.quick-panel dd { margin-top: 8px }
+.quick-panel .table-scroll { margin-top: 16px }
+.quick-panel table { min-width: 32rem }
+@media (max-width:680px) {
+  .quick-panel { padding-block: 24px }
+  .quick-panel dl { grid-template-columns: repeat(2, minmax(0,1fr)); padding-top: 20px }
+  .quick-panel .latency { border-color: transparent }
+  .quick-panel dd { font-size: 1.5rem }
+  .quick-panel dt { font-size: .875rem }
+  .quick-panel dt svg { width: 1rem }
+}
+@media (max-width:23rem) {
+  .quick-panel dd { flex-direction: column; align-items: center }
+  .quick-panel dt { gap: 4px }
+}
+@media (max-width:18rem) {
+  .quick-panel dl { grid-template-columns: 1fr }
+  .quick-panel dl > div { border: 0 }
+}
+@media print {
+  .quick-panel .table-scroll { overflow: visible }
+  .quick-panel table { min-width: 0 }
+}

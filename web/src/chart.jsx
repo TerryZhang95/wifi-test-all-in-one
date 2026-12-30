@@ -4,13 +4,13 @@ import { overlay, plot, ratesAt } from './chart.js'
 import { format } from './display.jsx'
 import { directions } from './settings.js'
 import './chart.css'
-import { WiFiChart } from './wifi-chart.jsx'
+import { DirectionMark, WiFiChart } from './wifi-chart.jsx'
+import { metrics, plotBounds, recordDashes, tickLabels, uploadDash } from './wifi-chart-model.js'
 import { canTimeline } from './wifi-series.js'
 
 const label = value => Number(value.toPrecision(4)).toString()
 
-const colors = ['#2365dc', '#7842cd', '#00816e', '#bd5613']
-const patterns = ['', '8 3', '2 4', '9 4 2 4']
+const recordColor = index => `var(--series-${index + 1})`
 
 export function ComparisonChart({ records }) {
   const { spec } = records[0]
@@ -27,13 +27,16 @@ export function ComparisonChart({ records }) {
         {Array.from({ length: spec.runs }, (_, n) => <option key={n} value={n + 1}>{n + 1}</option>)}
       </select></label>
     </div>
+    <div class="print-chart-key">{directions[direction]}{direction === 'upload' && ' (sender)'} · Run {run}</div>
     <div class="overlay-key">
       {records.map((r, index) => <span key={r.id} title={r.fileName}>
         <svg width="28" height="10" aria-hidden="true">
-          <path d="M1 5h26" stroke={colors[index]} stroke-width="3" stroke-dasharray={patterns[index]} />
+          <path d="M1 5h26" stroke={recordColor(index)} stroke-width="2.5" stroke-dasharray={recordDashes[index]} />
         </svg>
-        <b>#{index + 1}</b> {r.note || r.fileName}
-        {!data.segments.some(s => s.index === index) && ' · No samples'}
+        <b>#{index + 1}</b>
+        <span>{index === 0 && 'Baseline · '}{r.note || r.fileName}
+          {!data.segments.some(s => s.index === index) && ' · No samples'}
+        </span>
       </span>)}
     </div>
     <Plot key={direction + run} data={data} run={run} count={records.length} />
@@ -54,9 +57,12 @@ function LegacySpeedChart({ spec, samples, run, native = false }) {
   const current = Math.min(selected || latest, latest)
   const paired = native && spec.direction === 'both'
   return <Plot data={plot(spec, series, current, native)} run={current} paired={paired}>
-    <div class={paired ? 'chart-key paired' : 'chart-key'}>
+    <div class="chart-key">
       {['download', 'upload'].filter(dir => dir === spec.direction || spec.direction === 'both').map(dir =>
-        <span key={dir} class={dir}>{directions[dir]}{native && dir === 'upload' && ' (sender)'}</span>)}
+        <span key={dir} class={dir} style={{ '--trace': metrics[dir].color }}>
+          <DirectionMark direction={dir} />{directions[dir]}{native && dir === 'upload' && ' (sender)'}
+        </span>)}
+      <span class="print-chart-key">Run {current}</span>
       {latest > 1 && <select aria-label="Chart run" value={current} onChange={e => setSelected(Number(e.target.value))}>
         {Array.from({ length: latest }, (_, i) => <option key={i} value={i + 1}>Run {i + 1}</option>)}
       </select>}
@@ -70,12 +76,14 @@ function Plot({ data, run, count, paired, children }) {
   const [width, setWidth] = useState(450)
   const container = useRef()
   useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(200, entry.contentRect.width)))
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(160, entry.contentRect.width)))
     observer.observe(container.current)
     return () => observer.disconnect()
   }, [])
   useEffect(() => setTime(null), [run, segments.length === 0])
-  const left = 46, right = width - 24, bottom = 166
+  const ticks = tickLabels(0, ceiling, 4)
+  const { left, right, columns } = plotBounds(width, seconds, ticks)
+  const bottom = 172
   const x = t => left + (right - left) * t / seconds
   const y = v => bottom - v / ceiling * 144
   const points = segments.flatMap(s => s.points).sort((a, b) => a.from - b.from)
@@ -92,7 +100,7 @@ function Plot({ data, run, count, paired, children }) {
     const { download, upload } = ratesAt(points, time, seconds)
     reading = `${label(time)} s · Download ${format(download)} · Upload ${format(upload)} Mbps`
   }
-  if (count && hit) {
+  if (count && time != null && points.length > 0) {
     reading = label(time) + ' s · ' + Array.from({ length: count }, (_, i) => {
       const p = segments.find(s => s.index === i && s.points.some(contains))?.points.find(contains)
       return '#' + (i + 1) + ' ' + format(p?.mbps)
@@ -100,43 +108,46 @@ function Plot({ data, run, count, paired, children }) {
   }
   function point(e) {
     const clientX = e.clientX - e.currentTarget.getBoundingClientRect().left
-    setTime((clientX - left) / (right - left) * seconds)
+    setTime(clientX >= left && clientX <= right ? (clientX - left) / (right - left) * seconds : null)
   }
-  return <figure ref={container} class="speed-chart" aria-label="Throughput over time">
+  if (reading) reading = 'Run ' + run + ' · ' + (count ? directions[segments[0].direction] + ' · ' : '') + reading
+  return <figure ref={container} class="speed-chart" aria-label="Throughput over time"
+    style={{ '--axis-space': Math.max(left, width - right) + 'px' }}>
     {children}
-    <svg role="img" aria-label={'Run ' + run + ' throughput in Mbps over measured seconds'} viewBox={`0 0 ${width} 196`}
-      onPointerMove={point} onPointerDown={point} onPointerLeave={() => setTime(null)}>
-      <text x="0" y="10">Mbps</text>
-      {[0, 1, 2, 3, 4].map(i => {
+    <svg role="img" aria-label={'Run ' + run + ' throughput in Mbps over measured seconds'} viewBox={`0 0 ${width} 200`}
+      onPointerMove={point} onPointerDown={point} onPointerLeave={e => { if (e.pointerType !== 'touch') setTime(null) }}>
+      <text x={left - 7} y="16" class="axis-unit" text-anchor="end">Mbps</text>
+      {ticks.map((tick, i) => {
         const v = ceiling * i / 4
-        const t = seconds * i / 4
         return <g key={i}>
-          <line x1={left} x2={right} y1={y(v)} y2={y(v)} stroke="#dfe6f5" />
-          <text text-anchor="end" x={left - 7} y={y(v) + 4}>{label(v)}</text>
-          <text text-anchor="middle" x={x(t)} y={185}>{Number(t.toFixed(1))} s</text>
+          <line x1={left} x2={right} y1={y(v)} y2={y(v)} stroke={i ? 'var(--line)' : 'var(--edge)'} />
+          <text text-anchor="end" x={left - 7} y={y(v) + 4}>{tick}</text>
         </g>
       })}
+      {Array.from({ length: columns + 1 }, (_, i) => {
+        const t = seconds * i / columns
+        return <text key={i} text-anchor="middle" x={x(t)} y={192}>{Number(t.toFixed(1))} s</text>
+      })}
       {segments.map(({ direction, points, index }, i) => {
-        const color = colors[index ?? (direction === 'download' ? 0 : 1)]
+        const color = count ? recordColor(index) : metrics[direction].color
         const a = points[0], b = points.at(-1)
         const path = 'M' + x(a.from) + ' ' + y(a.mbps) + points.map(p =>
           ' L' + x((p.from + p.to) / 2) + ' ' + y(p.mbps)).join('') + ' L' + x(b.to) + ' ' + y(b.mbps)
-        const dashed = paired && direction === 'upload'
+        const dashed = !count && direction === 'upload'
         return <g key={i} fill={color} data-direction={direction}>
-          {!count && !paired && <path d={path + ' V' + bottom + ' H' + x(a.from) + ' Z'} opacity=".09" />}
-          {dashed && <path d={path} stroke="white" stroke-dasharray="10 4" stroke-dashoffset="1" stroke-width="5" fill="none" />}
-          <path d={path} stroke={color} stroke-dasharray={dashed ? '8 6' : patterns[index]} stroke-width="2.4" fill="none" stroke-linejoin="round" />
-          {dashed ? <rect x={x(b.to) - 3} y={y(b.mbps) - 3} width="6" height="6" fill="white" stroke={color} stroke-width="2" />
-            : <circle cx={x(b.to)} cy={y(b.mbps)} r="3.2" />}
+          {dashed && <path d={path} stroke="var(--surface)" stroke-dasharray="10 4" stroke-dashoffset="1" stroke-width="5" fill="none" />}
+          <path d={path} stroke={color} stroke-dasharray={dashed ? uploadDash : recordDashes[index]} stroke-width="2.5" fill="none" stroke-linejoin="round" />
+          {dashed ? <rect x={x(b.to) - 3} y={y(b.mbps) - 3} width="6" height="6" fill="var(--surface)" stroke={color} stroke-width="2" />
+            : <circle cx={x(b.to)} cy={y(b.mbps)} r="3" />}
         </g>
       })}
-      {!segments.length && <text x={(left + right) / 2} y="98" text-anchor="middle">No samples yet</text>}
-      {(inspectPair || hit) && <line x1={x(time)} x2={x(time)} y1="22" y2={bottom} stroke="#536589" stroke-dasharray="3 3" />}
+      {!segments.length && <text class="no-samples" x={(left + right) / 2} y="86" text-anchor="middle">No samples yet</text>}
+      {reading && <line class="plot-cursor" x1={x(time)} x2={x(time)} y1="28" y2={bottom} />}
     </svg>
     {points.length > 0 && <input class="chart-cursor" type="range" aria-label="Inspect chart samples"
       min="0" max={steps.length - 1} value={Math.max(0, steps.indexOf(time))} aria-valuetext={reading || 'First sample'}
       onFocus={() => setTime(steps[0])} onBlur={() => setTime(null)}
       onInput={e => setTime(steps[Number(e.target.value)])} />}
-    {points.length > 0 && <figcaption>{reading}</figcaption>}
+    {points.length > 0 && <figcaption class={time > seconds / 2 ? 'left' : 'right'}>{reading}</figcaption>}
   </figure>
 }

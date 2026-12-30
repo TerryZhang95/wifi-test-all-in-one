@@ -1,168 +1,198 @@
-.native { font-size: 15px; overflow-wrap: anywhere }
-.native header { display: flex; gap: 8px }
-.native header span, .native p {
-  color: #536589;
-  font-size: 14px;
-  line-height: 1.5;
-}
-.native p { margin: 0 }
-.native .loading { padding: 48px 24px }
+.native { overflow-wrap: anywhere; container: native-console / inline-size }
+.native .loading { padding-block: var(--space-12) }
+.role-picker { margin-bottom: var(--space-4) }
 .roles {
-  display: flex;
-  background: #e4ebfb;
-  border-radius: 16px;
-  padding: 4px;
-  margin-bottom: 16px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: var(--inset);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-block);
 }
 .roles button {
-  width: 50%;
-  height: auto;
-  min-height: 44px;
-  padding: 6px;
-  margin: 0;
-  background: transparent;
-  font-size: 15px;
-  box-shadow: none;
-  color: #485878;
-  border-radius: 13px;
+  flex-wrap: wrap;
+  padding: var(--space-2);
+  gap: 0 var(--space-2);
+  color: var(--secondary);
+  background: var(--inset);
+  border-color: transparent;
 }
-.roles button[aria-pressed=true] { background: white; color: #354fc0; box-shadow: 0 2px 6px #23488819; opacity: 1 }
+.roles button[aria-pressed=true], .udp-target button[aria-pressed=true] {
+  background: var(--selected);
+  color: var(--text);
+  border-color: var(--accent-ink);
+  box-shadow: inset 0 -2px var(--accent-ink);
+}
+.roles button:disabled {
+  color: var(--disabled-fg);
+  background: var(--disabled-bg);
+  border-color: var(--line);
+}
+.roles button:disabled[aria-pressed=true] { border-color: var(--disabled-fg) }
+.modes button { font-size: 1rem }
+.modes span { font-size: .8125rem; font-weight: 500 }
+.modes span::before { content: '· '; color: var(--muted) }
+#server-hint {
+  margin: var(--space-2) var(--space-1) 0;
+  color: var(--secondary);
+  font-size: .8125rem;
+  line-height: 1.54;
+  text-align: right;
+}
+#server-hint code { font-size: inherit }
 .workspace {
   display: grid;
-  grid-template-columns: minmax(288px, .82fr) minmax(0, 1.32fr);
-  align-items: center;
-  padding: 28px 24px;
-  gap: 24px;
+  grid-template-columns: minmax(18rem, 38fr) minmax(0, 62fr);
+  gap: var(--space-6);
+  align-items: start;
 }
 .configuration {
-  max-height: none;
-  gap: 12px;
-  text-align: left;
-  padding-right: 24px;
-  border-right: 1px solid #e4eaf6;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+  padding-right: var(--space-6);
+  border-right: 1px solid var(--line);
+  container-type: inline-size;
+}
+.configuration label:not(.check), .configuration .bind, dialog .fields .udp-target label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
   min-width: 0;
 }
-.native .title { display: flex; justify-content: space-between; align-items: center; gap: 8px }
-.configuration .advanced { padding: 0 12px }
-.configuration label { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); font-size: 14px }
-.configuration input, .configuration select {
-  width: 100%;
-  height: 44px;
-  border-radius: 10px;
-  border: 1px solid #d5def4;
-  color: inherit;
-  font: inherit;
-  font-size: 16px;
-  padding: 0 10px;
+.configuration .bind { gap: var(--space-3) }
+dialog .fields .udp-target label { margin: 0 }
+.configuration .check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target);
+  cursor: pointer;
 }
-.configuration input:focus-visible { outline: 2px solid #4058c8 }
-.configuration input::placeholder { color: #687a99 }
-.configuration input:disabled, .configuration select:disabled { opacity: 1; background: #f6f8ff }
-.endpoint { display: grid; grid-template-columns: minmax(0, 1fr) 88px; gap: 12px }
-.bind { display: grid; gap: 12px }
-.route { display: grid; gap: 3px; background: #f4f7ff; border-radius: 14px; padding: 14px }
-.route b { color: #273f87 }
-.native .warning { color: #854b0d; font-weight: 500 }
-.native [role=alert] { color: #a33526 }
-.configuration > button { width: 100%; margin: 2px auto; height: 50px; font-size: 17px }
-.measurements { min-width: 0; text-align: center; container-type: inline-size }
-.measurements dl { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 14px 0 0; padding-top: 0; border: 0 }
-.measurements dd { font-size: clamp(22px, 7cqw, 40px); margin-top: 4px }
-.measurements .progress { min-height: 20px; color: #485878; font-size: 14px }
-.measurements progress { height: 8px; width: 24%; margin: 0 8px; accent-color: #4058c8 }
-.listener { display: grid; justify-items: center; gap: 14px }
-.listener code { user-select: all; font-size: 19px }
-.signal { color: #4058c8; background: #eaf0ff; padding: 24px; border-radius: 50% }
-.signal svg { width: 46px; display: block }
-.signal.open { color: #00826e; background: #d8faf3 }
-.history { background: white; margin-top: 18px; border-radius: 24px; padding: 22px 26px; border: 1px solid #dfe6f5 }
-main:has(.native) { width: min(1080px, 94vw) }
-.protocols { margin: 0; background: #f0f4fd; padding: 3px; border-radius: 12px }
-.protocols button { border-radius: 10px }
-.protocols button[aria-pressed=true], .udp-target button[aria-pressed=true] { color: white; background: #3b54c8; border-color: #3b54c8 }
-.protocol-settings { display: grid }
-.protocol-settings button { grid-area: auto; margin-bottom: 4px; border-radius: 10px }
-.udp-target { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, auto); gap: 6px; align-items: end; margin: 8px 0 }
-.udp-target label { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr) }
-.udp-target input { min-width: 0; height: 44px; padding: 0 10px; color: inherit; font: inherit; font-size: 16px; border-radius: 10px; border: 1px solid #d5def4 }
-.udp-target input[aria-invalid=true] { border-color: #a33526 }
-.udp-target button { padding: 0 12px; border-radius: 10px }
-.configuration .check { display: flex; justify-content: flex-start; gap: 8px; min-height: 40px; cursor: pointer }
-.native input[type=checkbox] { flex: none; margin: 0; width: 18px; height: 18px; accent-color: #3856c8 }
-.discovery { margin-top: -6px; margin-bottom: -6px }
-.rtt, .radio { display: grid; gap: 10px 4px; margin-top: 16px; padding: 14px 4px; color: #536589; font-size: 13px }
-.rtt { grid-template-columns: 1fr 1.6fr; border-radius: 12px; background: #f4f7ff }
-.radio { grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid #e4eaf6 }
-.rtt b, .radio b { display: block; font-size: 14px; color: #172953; margin-top: 5px }
-.table-scroll { overflow-x: auto }
-.native table { text-align: center; font-size: 14px }
-.native caption { margin: 14px 0 8px }
-.measurements th, .measurements td { white-space: nowrap; padding: 8px 6px; font-size: 13px }
-.record-row { display: flex; align-items: center; gap: 12px; border-top: 1px solid #e4eaf6; margin-top: 12px; padding: 15px 0 4px }
-.record-meta { flex: 1; min-width: 0 }
-.record-meta code { font-size: 12px; color: #485878 }
-.compare-check { cursor: pointer; justify-content: center; min-width: 32px }
-.record-actions { display: flex; flex-wrap: wrap; gap: 6px }
-.record-actions button { padding: 0 12px }
-.record-actions .danger { color: #b72b2b; border-color: #f0cacc }
-.record-detail, .comparison { padding: 14px; border: 1px solid #dfe6f5; margin: 12px 0; border-radius: 14px }
-.record-detail .measurements { max-width: 650px; margin: 12px auto }
-.comparison h3 { margin: 0 0 4px }
-.comparison th, .comparison td { padding: 10px; min-width: 112px }
-.comparison table { margin-top: 10px }
-.save-error { display: grid; gap: 8px; margin-top: 12px }
-.modes button { flex-direction: column; gap: 3px; padding: 10px 5px; min-width: 0 }
-.modes button span { font-size: 12px; font-weight: 500; white-space: normal; overflow-wrap: anywhere }
-.modes { margin-bottom: 10px }
-
-@container (max-width: 400px) {
-  .radio { grid-template-columns: repeat(2, minmax(0, 1fr)) }
-  .rtt { grid-template-columns: 1fr }
-  .measurements table, .measurements tbody, .measurements tr, .measurements caption { display: block }
-  .measurements thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
-  .measurements th { display: block; text-align: left; background: #f4f7ff; font-weight: 600 }
-  .measurements td { display: flex; justify-content: space-between; gap: 8px; text-align: right }
-  .measurements td::before { content: attr(data-label); color: #485878; text-align: left }
+.configuration .check:has(:disabled) { cursor: default; color: var(--disabled-fg) }
+.configuration :is(.endpoint input, .bind input:not([type=checkbox])) {
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
 }
-@media (max-width: 790px) {
-  .workspace { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 22px }
-  .configuration { border: none; padding: 0; gap: 14px }
-  .record-row { flex-wrap: wrap; gap: 8px }
-  .record-actions { width: 100% }
-  .listener { padding: 16px 0 }
+.configuration .endpoint {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.5rem;
+  gap: var(--space-2) var(--space-3);
 }
-@media (max-width: 480px) {
-  .modes button span { font-size: 11px }
-  .native header span { font-size: 12px; text-align: right }
-  .workspace, .history { padding: 16px }
-  .native h2 { font-size: 18px }
-  .roles button { font-size: 14px }
-  .configuration .advanced { padding: 0 8px }
-  .endpoint { gap: 8px; grid-template-columns: minmax(0, 1fr) 76px }
-  .configuration input { padding: 0 6px }
-  .udp-target button, .record-actions button { padding: 0 8px; font-size: 13px }
-  .record-detail, .comparison { padding: 10px }
-  .native .history > p { margin-top: 6px }
+.configuration .field-error { grid-column: 1 / -1; color: var(--error); font-size: .875rem }
+.configuration :is(.primary, .stop, .protocol-settings button) { width: 100% }
+.configuration .stop { min-height: var(--target-primary); border-radius: var(--radius-block); font-size: 1rem }
+.udp-target {
+  margin-block: var(--space-2);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, auto);
+  gap: var(--space-2);
+  align-items: end;
 }
-@media (max-width: 790px) {
-  .busy .configuration > :is(h2, label, .endpoint, .bind, .protocols, .protocol-settings) { display: none }
-  .busy .configuration { gap: 8px }
-  .busy .route { padding: 10px 14px }
+.udp-target button { padding-inline: var(--space-3) }
+@container native-console (max-width: 25rem) {
+  .udp-target button { padding-inline: 4px }
 }
-.local-servers { padding: 6px 10px; border-radius: 10px; background: #f4f7ff }
-.local-servers > div { display: flex; align-items: center; gap: 8px; justify-content: space-between }
-.local-servers p { font-size: 13px }
-.local-servers code { color: #006b5b; font-size: 14px }
-.local-servers .advanced { margin: 0; padding: 0 5px; height: 32px; flex: none; font-size: 13px }
-.managed-server {
-  padding: 10px 12px;
-  background: #ecf9f6;
-  border: 1px solid #cdebe4;
-  border-radius: 12px;
-  color: #006b5b;
-  font-size: 14px;
+.route {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-3);
+  color: var(--secondary);
+  font-size: .875rem;
 }
-.managed-server > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px }
-.managed-server > div + div { margin-top: 8px; justify-content: flex-start }
-.managed-server .advanced { padding: 0 12px; height: 40px; font-size: 13px }
-.managed-server code { user-select: all }
+.route b { color: var(--text) }
+.configuration .warning, .save-error, .managed-server {
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+}
+.configuration .warning svg { width: 1.125rem; height: 1.125rem; margin-top: 3px; flex: none }
+.configuration .warning {
+  display: flex;
+  gap: var(--space-2);
+  background: var(--warn-bg);
+  color: var(--warn);
+  border-left: 3px solid currentColor;
+}
+.save-error {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  margin-top: var(--space-3);
+  background: var(--error-bg);
+  color: var(--error);
+}
+.save-error p { flex: 1 1 18rem }
+.configuration :is(.local-servers, .discovery) { display: grid; min-width: 0; gap: var(--space-2) }
+.local-servers > div, .managed-server > div, .copy-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.peer-name { display: grid; min-width: 0; font-size: .875rem }
+.local-servers p, .discovery p, #stop-reason, .copy-address span {
+  font-size: .8125rem;
+  line-height: 1.54;
+}
+.local-servers p:not([role=alert]), .discovery p:not([role=alert]), #stop-reason { color: var(--secondary) }
+.configuration :is(.local-servers, .managed-server) button { padding-inline: var(--space-3) }
+.managed-server { display: grid; gap: var(--space-2); background: var(--inset); border: 1px solid var(--line) }
+.managed-server b { font-size: .875rem }
+.managed-server .open { color: var(--ok) }
+.managed-server > div + div, .copy-address { justify-content: flex-start }
+.listener { display: grid; gap: var(--space-4); min-width: 0 }
+.listener h2 { display: flex; align-items: center; gap: var(--space-3) }
+.listener h2 svg { flex: none; width: 1.5rem; height: 1.5rem; color: var(--muted) }
+.listener .open svg { color: var(--ok) }
+.listener > code {
+  font-size: clamp(1rem, 3vw, 1.875rem);
+  line-height: 1.4;
+  font-weight: 600;
+  padding-block: var(--space-4);
+  border-block: 1px solid var(--line);
+}
+:is(.local-servers, .listener, .managed-server, .route) code { user-select: all }
+@media (hover: hover) and (pointer: fine) {
+  .configuration :is(.local-servers, .managed-server) button { min-height: 2.25rem }
+  .roles button:enabled:hover { border-color: var(--edge) }
+}
+@container (max-width: 18rem) {
+  .configuration .endpoint { grid-template-columns: minmax(0, 1fr) 4.75rem; column-gap: var(--space-2) }
+  .configuration .endpoint input { padding-inline: var(--space-2) }
+}
+@container (max-width: 16rem) {
+  .configuration .endpoint { grid-template-columns: minmax(0, 1fr) }
+}
+@container native-console (max-width: 45.5rem) {
+  .workspace { grid-template-columns: minmax(0, 1fr) }
+  .configuration { border-right: 0; padding: 0 0 var(--space-5); border-bottom: 1px solid var(--line) }
+  .busy .configuration > :is(h2, label, .endpoint, .bind, .protocols, .protocol-settings, .profile-picker) { display: none }
+  .busy .configuration { gap: var(--space-2) }
+  #server-hint { text-align: left }
+}
+@container native-console (max-width: 28rem) {
+  .modes button { flex-direction: column }
+  .modes span::before { content: none }
+  .udp-target { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  .udp-target label { grid-column: 1 / -1 }
+}
+@media (forced-colors: active) {
+  .roles button, .udp-target button { border-color: ButtonText }
+  .roles button[aria-pressed=true], .udp-target button[aria-pressed=true] {
+    border: 2px solid Highlight;
+    text-decoration: underline;
+    text-underline-offset: .25em;
+  }
+}
+@media print {
+  .role-picker, .configuration > :not(.route, .warning, [role=alert]), .copy-address { display: none }
+  .workspace { grid-template-columns: minmax(0, 1fr) }
+  .configuration { border: 0; padding: 0 }
+}

@@ -1,166 +1,240 @@
-:root {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #131f40;
-  background: #f4f7ff;
-  font-variant-numeric: tabular-nums;
-}
-* { box-sizing: border-box }
-body {
-  margin: 0;
-  background: radial-gradient(ellipse at top left, #e4f5ff, transparent 55%),
-              radial-gradient(ellipse at bottom right, #ece9ff, transparent 60%);
-  display: grid;
-  min-height: 100svh;
-  place-items: center;
-}
-main { width: min(840px, 92vw); padding: 24px 0 }
-header, h1, .server, button, dt { display: flex; align-items: center; gap: 10px }
-header { justify-content: space-between; margin: 0 4px 22px }
-h1 { margin: 0; font-size: 24px; letter-spacing: -.9px; white-space: nowrap }
-.server { color: #536589; font-size: 14px; overflow-wrap: anywhere; margin-left: 16px }
-.server svg { flex: none; width: 18px }
-article {
-  text-align: center;
-  background: white;
-  border: 1px solid #dfe6f5;
-  border-radius: 32px;
-  padding: 0 24px 36px;
-  box-shadow: 0 20px 60px #2348880e, 0 4px 12px #23488805;
-}
-button {
-  margin: -4px auto 0;
-  position: relative;
-  width: min(210px, 62%);
-  height: 56px;
-  justify-content: center;
-  border: none;
-  border-radius: 30px;
-  background: linear-gradient(110deg, #236cf5, #5841ea);
-  color: white;
-  font: inherit;
-  font-size: 18px;
-  font-weight: 600;
-  cursor: pointer;
-  box-shadow: 0 8px 22px #344ef335;
-}
-button:hover { filter: brightness(.93) }
-button:active { transform: translateY(1px) }
-button:focus-visible { outline: 3px solid #182454; outline-offset: 4px }
-button svg { width: 18px }
-[role=alert] { color: #a33526; font-size: 15px }
-dl { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid #e4eaf6; padding-top: 30px; margin: 36px 0 0 }
-dl div + div { border-left: 1px solid #e4eaf6 }
-dt { justify-content: center; gap: 6px; font-size: 15px; font-weight: 500; color: #485878 }
-dt svg { width: 20px; color: #226ae3 }
-.upload svg { color: #7f4ce0 }
-.latency svg { color: #009985 }
-.jitter svg { color: #db7b21 }
-dd { margin: 10px 0 0; font-size: 28px; font-weight: 650; letter-spacing: -.04em }
-small { margin-left: 6px; font-size: 14px; color: #617191; letter-spacing: normal; font-weight: 400 }
-@media (max-width: 680px) {
-  main { padding: 16px 0 }
-  header { margin-bottom: 16px }
-  h1 { font-size: 20px; gap: 7px }
-  img { width: 32px; height: 32px }
-  .server { gap: 6px; font-size: 12px }
-  article { padding: 0 6px 24px; border-radius: 24px }
-  button { height: 50px; font-size: 16px }
-  dl { grid-template-columns: repeat(2, 1fr); row-gap: 24px; margin: 24px 8px 0; padding-top: 22px }
-  dl .latency { border-left: none }
-  dt { font-size: 14px }
-  dd { font-size: 23px; margin-top: 6px }
-  small { font-size: 13px }
-}
-.timing {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
-  height: 22px;
-  margin: 8px 0 -30px;
-  font-size: 13px;
-  color: #485878;
-}
-.timing progress { width: 76px; height: 6px; accent-color: #4058c8 }
-@media (max-width: 680px) {
-  .timing { margin: 2px 0 -24px; font-size: 12px }
+@import './theme.css';
+
+@layer base {
+  *, *::before, *::after { box-sizing: border-box }
+  :root {
+    font: 400 100%/1.5 var(--font-ui);
+    color: var(--text);
+    background: var(--canvas);
+    font-variant-numeric: tabular-nums lining-nums;
+    -webkit-text-size-adjust: 100%;
+  }
+  body { margin: 0; font-size: .9375rem; line-height: 1.6 }
+  body:has(dialog[open]) { overflow: hidden }
+  main {
+    width: min(1080px, 100% - 2 * clamp(16px, 4vw, 64px));
+    margin-inline: auto;
+    padding: clamp(20px, 4vw, 48px) 0 max(32px, env(safe-area-inset-bottom));
+    overflow-wrap: anywhere;
+  }
+  main.quick { max-width: 840px }
+  article {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    min-width: 0;
+    padding: var(--space-6);
+  }
+  h1,h2,h3,p,dl,dd { margin: 0 }
+  h1 { font-size: 1.5rem; line-height: 1.33; letter-spacing: -.025em }
+  h2 { font-size: 1.25rem; font-weight: 600; line-height: 1.4; letter-spacing: -.01em }
+  h3 { font-size: 1rem; font-weight: 600; line-height: 1.5 }
+  p { color: var(--secondary) }
+  a { color: var(--accent-ink); text-decoration: underline }
+  code,.engine-version,.server { font: .875rem/1.5 var(--font-mono); font-variant-ligatures: none }
+  button, input, select, label { min-width: 0; font: inherit; color: inherit }
+  button, label, th { font-size: .875rem; line-height: 1.43; font-weight: 500 }
+  button, input:not([type=checkbox]), select {
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-control);
+    min-height: var(--target);
+    padding: .5rem .75rem;
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    padding-inline: 1rem;
+    background: var(--surface);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color var(--motion-control) ease-out, border-color var(--motion-control) ease-out;
+  }
+  button[aria-pressed] { transition-property: border-color }
+  button svg,dt svg { width: 1.25rem; height: 1.25rem; flex: none }
+  button.primary {
+    min-height: var(--target-primary);
+    border-radius: var(--radius-block);
+    padding-inline: var(--space-5);
+    font-size: 1rem;
+    background: var(--signal);
+    color: var(--on-signal);
+    border-color: var(--action-border);
+  }
+  button.danger { color: var(--error); border-color: currentColor }
+  @media (hover:hover) and (pointer:fine) {
+    button:enabled:hover { background-color: var(--hover) }
+    button.danger:enabled:hover { background-color: var(--error-bg) }
+    button.primary:enabled:hover { background-color: var(--signal-hover) }
+  }
+  button:enabled:active { box-shadow: inset 0 0 0 1px currentColor }
+  button.primary:enabled:active { background-color: var(--signal-press); transition-duration: var(--motion-press) }
+  input:not([type=checkbox]), select {
+    width: 100%;
+    font-size: 1rem;
+    line-height: 1.5;
+    background-color: var(--inset);
+    font-weight: 400;
+  }
+  input::placeholder { color: var(--muted); opacity: 1 }
+  label:has(input[type=checkbox]) { display: flex; gap: .5rem; align-items: center; min-height: var(--target); cursor: pointer }
+  input[type=checkbox] {
+    appearance: none;
+    margin: 0;
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    background: var(--inset);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-mark);
+    cursor: pointer;
+    display: grid;
+    place-content: center;
+  }
+  input[type=checkbox]:is(:checked,:indeterminate) {
+    background: var(--signal);
+    border-color: var(--action-border);
+    color: var(--on-signal);
+  }
+  input[type=checkbox]:checked::before {
+    content: '';
+    width: .625rem;
+    height: .3125rem;
+    border: solid currentColor;
+    border-width: 0 0 2px 2px;
+    transform: translateY(-1px) rotate(-45deg);
+  }
+  input[type=checkbox]:indeterminate::before { content: ''; width: .625rem; border-bottom: 2px solid currentColor }
+  :is(button,input,select):disabled {
+    transition: none;
+    color: var(--disabled-fg);
+    background-color: var(--disabled-bg);
+    border-color: var(--line);
+    opacity: 1;
+    cursor: default;
+  }
+  progress { width: 6rem; height: .5rem; accent-color: var(--accent-ink); background: var(--line); border: 0; border-radius: 1rem; overflow: hidden }
+  progress::-webkit-progress-bar { background: var(--line) }
+  progress::-webkit-progress-value { background: var(--accent-ink) }
+  progress::-moz-progress-bar { background: var(--accent-ink) }
+  dl { display: grid }
+  dt,dd { display: flex; flex-wrap: wrap; gap: .25rem .5rem }
+  dt { color: var(--secondary); font-weight: 500; align-items: center }
+  dd { font-size: 1.75rem; font-weight: 600; line-height: 1.22; letter-spacing: -.02em; align-items: baseline }
+  small { color: var(--secondary); font-size: .875rem; line-height: 1.43; font-weight: 500; letter-spacing: 0 }
+  .download svg { color: var(--plot-down) }
+  .upload svg { color: var(--plot-up) }
+  table { width: 100%; border-collapse: collapse; font-size: .875rem; line-height: 1.43 }
+  caption { text-align: left; font-weight: 600; margin: 20px 0 12px; font-size: 1rem }
+  th,td { text-align: right; padding: .625rem .75rem; border-bottom: 1px solid var(--line) }
+  :is(th,td):first-child { text-align: left }
+  th { color: var(--secondary) }
+  thead { background: var(--raised) }
+  .table-scroll { max-width: 100%; overflow-x: auto }
+  .warning { color: var(--warn) }
+  [role=alert] { color: var(--error); text-align: left }
+  @media (max-width:680px) {
+    h1 { font-size: 1.25rem }
+    h2 { font-size: 1.125rem }
+    article { border-radius: var(--radius-block); padding: var(--space-4) }
+    table, th, small { font-size: .8125rem }
+  }
 }
 
-.server { margin-left: auto; margin-right: 6px }
-.advanced, dialog button {
-  width: auto;
-  margin: 0;
-  padding: 0 18px;
-  height: 44px;
-  font-size: 15px;
-  box-shadow: none;
+:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 2px }
+:is(input,select)[aria-invalid=true] { border-color: var(--error); box-shadow: inset 0 0 0 1px var(--error) }
+.app-header { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 24px }
+.app-header h1 { display: flex; align-items: center; gap: 12px; margin-right: auto }
+.app-header img { border-radius: 22% }
+.app-header .engine-version, .app-header .server { font-size: .8125rem; color: var(--secondary) }
+.app-header .server { display: flex; align-items: center; gap: 8px }
+.app-header .server svg { width: 1rem; height: 1rem; flex: none }
+.theme-switch { width: var(--target); padding: 0; flex: none }
+@media (max-width:680px) {
+  .app-header { gap: 8px; margin-bottom: 20px }
+  .app-header img { width: 32px; height: 32px }
+  .app-header h1 { gap: 8px }
 }
-.advanced, dialog button[type=button] {
-  background: #fff;
-  border: 1px solid #d5def4;
-  color: #354fc0;
+@media (max-width:520px) {
+  .app-header .server { order: 1; width: 100% }
+  .app-header .advanced { padding-inline: .625rem }
+  .app-header .advanced svg { display: none }
 }
-.advanced { gap: 8px; font-size: 14px }
-button:disabled { opacity: .55; cursor: default; transform: none }
-body:has(dialog[open]) { overflow: hidden }
+@media (max-width:370px) {
+  .app-header .engine-version { order: 1; width: 100% }
+  .app-header .advanced { padding-inline: .5rem }
+}
+
 dialog {
-  border: 0;
-  color: inherit;
-  border-radius: 24px;
   padding: 0;
   width: min(470px, 94vw);
+  max-width: none;
+  max-height: 94vh;
   max-height: 94dvh;
-  box-shadow: 0 24px 90px #14275838;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 18%);
+  overscroll-behavior: contain;
 }
-dialog::backdrop { background: #101d4059 }
-form { display: flex; flex-direction: column; max-height: 94dvh }
-.heading, .actions, label { display: flex; align-items: center; gap: 10px; justify-content: space-between }
-.heading, .actions { padding: 14px 24px }
-.heading { border-bottom: 1px solid #e4eaf6 }
-.actions { border-top: 1px solid #e4eaf6 }
-h2 { margin: 0; font-size: 21px; letter-spacing: -.5px }
-dialog .restore { border: 0; padding: 0; font-size: 14px }
-.fields { overflow-y: auto; padding: 8px 24px; overscroll-behavior: contain }
-.fields p { font-size: 13px; line-height: 1.4; margin: 4px 0 10px; color: #536589 }
-.fields [role=alert] { color: #a33526 }
-label { font-size: 15px; font-weight: 500; min-height: 54px }
-select {
-  background: #f6f8ff;
-  color: #1a2f61;
-  border: 1px solid #d9e1f4;
-  border-radius: 10px;
-  padding: 0 8px;
-  font: inherit;
-  height: 44px;
-  width: 126px;
-  flex: none;
+dialog::backdrop { background: var(--scrim) }
+dialog[open], dialog form { display: flex; flex-direction: column; max-height: 94vh; max-height: 94dvh }
+dialog .heading, dialog .actions, dialog .fields label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
 }
-select[name=direction] { width: 216px }
-select:focus-visible { outline: 2px solid #4058c8 }
-select[aria-invalid=true] { border-color: #a33526 }
-output { margin-right: auto; color: #485878; font-size: 14px }
-table { width: 100%; border-collapse: collapse; font-size: 15px }
-caption { margin: 28px 0 12px; font-weight: 600 }
-th, td { padding: 10px 2px; border-bottom: 1px solid #e4eaf6 }
-th { color: #485878; font-size: 14px; font-weight: 500 }
-thead { background: #f6f8ff }
-@media (max-width: 520px) {
-  header { display: grid; grid-template-columns: 1fr auto; gap: 5px }
-  .server { grid-row: 2; grid-column: 1 / -1; margin: 0 0 0 2px }
-  .advanced { grid-row: 1; grid-column: 2; padding: 0 12px; gap: 5px }
-  dialog { margin: auto 0 0; width: 100%; max-width: none; border-radius: 22px 22px 0 0 }
-  .heading, .actions { padding: 10px 16px }
-  .actions { padding-bottom: calc(12px + env(safe-area-inset-bottom)) }
-  .fields { padding: 6px 16px }
-  label, dialog button, dialog .restore { font-size: 14px }
-  select { font-size: 16px; width: 124px }
-  select[name=direction] { width: 100% }
-  label:has([name=direction]) { display: grid; grid-template-columns: 1fr; gap: 6px; margin: 6px 0 }
-  dialog button { padding: 0 13px }
-  table { font-size: 13px }
-  th { font-size: 12px }
+dialog .heading, dialog .actions { padding: 16px 24px }
+dialog .heading { border-bottom: 1px solid var(--line) }
+dialog .actions { border-top: 1px solid var(--line); justify-content: flex-end }
+dialog .restore { text-decoration: underline; text-underline-offset: .2em; border-color: transparent; background-color: transparent; padding-inline: 4px }
+dialog .fields { padding: 12px 24px; min-height: 4rem; overflow-y: auto; overscroll-behavior: contain }
+dialog .fields label { min-height: var(--target); margin-block: 8px }
+dialog .fields p, dialog output { font-size: .8125rem; color: var(--muted); line-height: 1.54 }
+dialog .fields [role=alert] { color: var(--error) }
+dialog .fields select { width: 8.25rem; max-width: 100% }
+dialog .fields select[name=direction] { width: 14rem }
+dialog output { margin-right: auto }
+dialog .actions button { min-height: var(--target-primary); border-radius: var(--radius-block) }
+@media (max-width:520px) {
+  dialog { width: 100%; margin: auto 0 0; border-radius: 16px 16px 0 0 }
+  dialog .heading,dialog .actions { padding: 12px 16px; gap: 8px }
+  dialog .fields { padding: 8px 16px }
+  dialog .fields label:has(select) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-block: 12px }
+  dialog .fields select,dialog .fields select[name=direction] { width: 100% }
+  dialog .actions { padding-bottom: calc(12px + env(safe-area-inset-bottom)) }
 }
-.quick-speed { margin-top: 24px; color: #4058c8; font-weight: 600 }
-.quick-speed div { font-size: clamp(36px, 6vw, 58px); letter-spacing: -.05em; color: #131f40 }
-.quick-speed small { font-size: 18px }
-.quick-speed + figure { margin: 8px auto 20px; max-width: 680px }
+@media (max-width:380px) { dialog output { flex-basis: 100% } }
+@media (max-height:420px) {
+  dialog form { display: block }
+  dialog .fields { overflow: visible }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-press: 0ms; --motion-control: 0ms; --motion-panel: 0ms }
+}
+@media (forced-colors: active) {
+  :focus-visible { outline-color: Highlight }
+  :is(button,input,select) { border-color: ButtonText }
+  input[type=checkbox] { appearance: auto }
+  input[type=checkbox]::before { display: none }
+  button[aria-pressed=true] { border: 2px solid Highlight }
+}
+@media print {
+  :root, :root[data-theme] {
+    color-scheme: light;
+    --canvas: white; --surface: white; --raised: white; --inset: white; --selected: white;
+    --text: black; --secondary: black; --muted: black; --line: #ccc; --edge: black;
+    --accent-ink: black; --error: black; --warn: black; --ok: black; --info: black;
+    --plot-down: black; --plot-up: black; --plot-rssi: #444; --plot-noise: #333;
+    --plot-snr: black; --plot-tx: #333; --plot-cursor: black;
+  }
+  main { width: 100%; padding: 0 }
+  button,dialog,select,input,progress,.actions,.heading { display: none }
+  article { border: 0; padding: 0 }
+  figure,table,dl { break-inside: avoid }
+}

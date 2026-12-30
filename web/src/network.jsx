@@ -1,5 +1,5 @@
 /** @jsxImportSource preact */
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { sameEndpoint, validAddress } from './native.js'
 
 export function useNetwork(engine, address, enabled) {
@@ -23,6 +23,7 @@ export function useNetwork(engine, address, enabled) {
 }
 
 export function Discovery({ engine, choose }) {
+  const toggle = useRef()
   const [enabled, setEnabled] = useState(false)
   const [peers, setPeers] = useState([])
   const [error, setError] = useState('')
@@ -49,24 +50,24 @@ export function Discovery({ engine, choose }) {
     }
   }, [enabled, engine])
   return <div class="discovery">
-    <label class="check"><input type="checkbox" checked={enabled} onChange={e => {
+    <label class="check"><input ref={toggle} type="checkbox" checked={enabled} onChange={e => {
       setPeers([])
       setError('')
       setEnabled(e.target.checked)
     }} />Find servers with Bonjour</label>
     {enabled && <>
       {error ? <p role="alert">{error} Check Local Network access or enter the address above.</p> :
-        peers.length ? <label>Nearby servers
-          <select value="" onChange={e => {
-            const { address, port } = peers[Number(e.target.value)]
-            choose({ address, port })
-            setEnabled(false)
-          }}>
-            <option value="" disabled>Select a server</option>
-            {peers.map(({ name, address, port }, i) =>
-              <option key={address + ':' + port} value={i}>{name} · {address}:{port}</option>)}
-          </select>
-        </label> : <p>Searching… Check that the other Mac is sharing, or enter its address above.</p>}
+        peers.length ? <div class="local-servers" role="group" aria-label="Nearby servers">
+          <p role="status">Nearby servers · {peers.length}</p>
+          {peers.map(({ name, address, port }) => <div key={address + ':' + port}>
+            <div class="peer-name"><b>{name}</b><code>{address}:{port}</code></div>
+            <button type="button" aria-label={'Use ' + address + ':' + port} onClick={() => {
+              choose({ address, port })
+              setEnabled(false)
+              toggle.current.focus()
+            }}>Use</button>
+          </div>)}
+        </div> : <p role="status">Searching… Check that the other Mac is sharing, or enter its address above.</p>}
     </>}
   </div>
 }
@@ -100,12 +101,16 @@ export function LocalServers({ engine, choose, managed }) {
   }, [engine, revision])
   const servers = (result?.servers ?? []).filter(server => !sameEndpoint(server, managed))
   if (managed && !servers.length && !result?.error) return null
-  return <div class="local-servers">
+  return <div class="local-servers" role="group" aria-label="External iPerf3 servers">
     <div>
-      <p role="status">{!result ? 'Checking this Mac…' : result.error ||
-        (servers.length ? (managed ? 'Other local servers' : 'iPerf3 listening on this Mac') : 'No local iPerf3 listener')}</p>
-      <button type="button" class="advanced" aria-label="Refresh local servers"
-        onClick={() => { setResult(undefined); setRevision(n => n + 1) }}>Refresh</button>
+      <p role={result?.error ? 'alert' : 'status'}>{!result ? 'Checking this Mac…' : result.error ||
+        (servers.length ? 'External iPerf3 on this Mac' : 'No local iPerf3 listener')}</p>
+      <button type="button" class="advanced" aria-label="Refresh local servers" aria-disabled={!result}
+        onClick={() => {
+          if (!result) return
+          setResult(undefined)
+          setRevision(n => n + 1)
+        }}>Refresh</button>
     </div>
     {servers.map(({ address, port }) => <div key={address + ':' + port}>
       <code>{address}:{port}</code>

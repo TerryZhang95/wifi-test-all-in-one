@@ -1,63 +1,72 @@
-.wifi-chart {
-  position: relative;
-  margin: 14px 0 8px;
-  container-type: inline-size;
-}
+.wifi-chart { margin: 16px 0 8px }
 .wifi-toolbar, .wifi-views, .wifi-metrics {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   align-items: center;
+  gap: 8px;
 }
-.wifi-toolbar { flex-wrap: wrap; gap: 6px 10px }
-.wifi-views { background: #edf1fa; border-radius: 11px; padding: 3px }
+.wifi-views {
+  padding: 4px;
+  gap: 4px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-block);
+  background: var(--inset);
+}
 .wifi-chart button {
-  gap: 6px;
-  margin: 0;
+  min-width: 0;
   width: auto;
-  height: 30px;
-  padding: 0 12px;
+  min-height: var(--target);
+  padding: 4px 12px;
+  border-radius: var(--radius-control);
+  gap: 6px;
   background: transparent;
-  color: #536589;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 550;
-  box-shadow: none;
+  color: var(--secondary);
+  font-size: .875rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
 }
-.wifi-chart button:hover { background: #f3f6fc; filter: none }
-.wifi-chart button:focus-visible { outline: 2px solid #4058c8; outline-offset: 1px }
-.wifi-views button[aria-pressed=true] { background: white; color: #354fc0; box-shadow: 0 1px 4px #23488824 }
-.wifi-toolbar select { width: auto; padding: 0 8px; height: 34px; font-size: 13px }
-.wifi-metrics { flex-wrap: wrap; gap: 0 2px; margin: 6px 0 }
-.wifi-metrics button { padding: 0 6px; white-space: nowrap }
-.wifi-metrics button::before { content: ""; width: 14px; height: 3px; border-radius: 1px; background: #ced6e6 }
-.wifi-metrics button[aria-pressed=true] { color: #203557 }
-.wifi-metrics button[aria-pressed=true]::before { background: var(--line) }
-.wifi-metrics [data-key=upload]::before { width: 16px; mask-image: linear-gradient(to right, black 40%, transparent 40% 60%, black 60%) }
-.wifi-axis text:first-child, .stage-band text { font-weight: 600 }
-.wifi-chart .no-samples { font-size: 12px; stroke: white; stroke-width: 6px; paint-order: stroke; stroke-linejoin: round }
-.wifi-chart figcaption {
-  position: absolute;
-  bottom: 27px;
-  max-width: min(94%, 335px);
-  text-align: left;
-  line-height: 1.5;
-  color: #1c3051;
-  border: 1px solid #dbe2f0;
-  border-radius: 10px;
-  padding: 6px 10px;
-  background: #fffffff5;
-  box-shadow: 0 3px 14px #23488818;
-  pointer-events: none;
+.wifi-views button { border-color: transparent }
+.wifi-chart button[aria-pressed=true] { color: var(--text); background: var(--selected) }
+.wifi-views button[aria-pressed=true] {
+  border-color: var(--accent-ink);
+  box-shadow: inset 0 -2px var(--accent-ink);
 }
-.wifi-chart figcaption.left { left: 2% }
-.wifi-chart figcaption.right { right: 2% }
-.wifi-chart figcaption:empty { display: none }
-.wifi-chart figcaption span { display: block }
-@container (max-width: 490px) {
-  .wifi-metrics { display: grid; grid-template-columns: repeat(3, max-content); column-gap: 3px }
-  .wifi-metrics button { padding: 0 4px; justify-content: flex-start }
+.wifi-metrics { margin: 12px 0 8px }
+.wifi-metrics button[aria-pressed=true] { box-shadow: inset 0 -2px var(--trace) }
+.wifi-metrics button[aria-pressed=false] { border-style: dashed }
+.wifi-metrics button[aria-pressed=false] :is(.line-key, .metric-mark) { color: var(--muted) }
+.metric-mark {
+  flex: none;
+  display: inline-grid;
+  place-content: center;
+  width: 1.375rem;
+  height: 1.25rem;
+  color: var(--trace);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-mark);
+  font-size: .75rem;
+  font-weight: 700;
 }
-@container (max-width: 290px) {
-  .wifi-metrics { grid-template-columns: repeat(2, max-content); column-gap: 10px }
-  .wifi-views button { padding: 0 8px }
+@media (hover: hover) and (pointer: fine) {
+  .wifi-chart button { min-height: 2.25rem }
+  .wifi-chart button:enabled:hover { background: var(--hover) }
+}
+@media (forced-colors: active) {
+  .wifi-chart button[aria-pressed=true] { outline: 1px solid Highlight; outline-offset: -4px }
+  .wifi-chart button:focus-visible { outline: 3px solid Highlight; outline-offset: 2px }
+}
+@container (max-width: 44rem) {
+  .wifi-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch }
+  .wifi-metrics button { padding-inline: 8px }
+}
+@container (max-width: 24rem) {
+  .wifi-chart button { padding-inline: 4px; font-size: .8125rem }
+  .wifi-metrics button { flex-direction: column; gap: 4px }
+}
+@container (max-width: 18rem) {
+  .wifi-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
+@container (max-width: 12rem) {
+  .wifi-metrics { grid-template-columns: 1fr }
 }
