@@ -56,7 +56,7 @@ func TestWiFiReportRoundTripAndLegacyHistory(t *testing.T) {
 		if !legacy {
 			s.WiFiReport = expected
 		}
-		if err := h.save(s); err != nil {
+		if err := h.save(&s); err != nil {
 			t.Fatal(err)
 		}
 		path := filepath.Join(h.dir, s.FileName)

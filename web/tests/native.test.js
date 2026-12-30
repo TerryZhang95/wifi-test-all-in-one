@@ -296,7 +296,43 @@ test('role-specific polls and explicit profile actions use separate authenticate
   assert.deepEqual(calls.filter(c => c.method === 'POST').map(c => JSON.parse(c.body)), [profile, { id: 'id' }])
 })
 
-test('entering Server binds the chosen local endpoint and never advertises loopback', () => {
+test('server status polling, idle refresh and reconnect never start or restart a listener', async t => {
+  const endpoint = { address: '127.0.0.1', port: 5201 }
+  const request = serverRequest(endpoint, [endpoint], false)
+  const starts = []
+  let snapshot = { phase: 'idle' }
+  const sim = await simulate(t, [], {
+    capabilities: async () => ({ available: true, roles: ['client', 'server'], addresses: [endpoint] }),
+    snapshot: async () => {
+      if (!snapshot) throw new Error('disconnected')
+      return snapshot
+    },
+    start: async spec => {
+      starts.push(spec)
+      snapshot = { phase: 'listening', spec, id: 'listener' }
+      return snapshot
+    },
+  }, 'server')
+  await sim.poll()
+  await sim.resume()
+  assert.deepEqual(starts, [])
+  sim.start(request)
+  await setImmediate()
+  const listening = snapshot
+  snapshot = null
+  await sim.poll()
+  assert.equal(sim.state().offline, true)
+  snapshot = listening
+  await sim.resume()
+  assert.equal(sim.state().current.phase, 'listening')
+  snapshot = { ...listening, phase: 'cancelled' }
+  await sim.poll()
+  await sim.resume()
+  assert.equal(sim.state().current.phase, 'cancelled')
+  assert.deepEqual(starts, [request])
+})
+
+test('manual server requests use the chosen local endpoint and never advertise loopback', () => {
   const lan = { address: '192.168.1.21', port: '5432' }
   const loopback = { address: '127.0.0.1', port: 5201 }
   const addresses = [lan, loopback]

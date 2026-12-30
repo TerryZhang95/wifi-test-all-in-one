@@ -42,6 +42,19 @@ export function inspectMacPackage(file, build) {
     expect('app version', readKey('CFBundleShortVersionString'), build.version)
     expect('bundle version', readKey('CFBundleVersion'), build.version)
     expect('app revision', readKey('WiFiTestCommit'), build.revision)
+    expect('application icon', readKey('CFBundleIconFile'), 'SampleGate.icns')
+    const icon = join(contents, 'Resources', 'SampleGate.icns')
+    expect('icon digest', sha256(icon), sha256(new URL('../assets/brand/SampleGate.icns', import.meta.url)))
+    const iconset = join(dir, 'SampleGate.iconset')
+    run('iconutil', '-c', 'iconset', icon, '-o', iconset)
+    for (const size of [16, 32, 128, 256, 512]) {
+      for (const suffix of ['', '@2x']) {
+        const png = readFileSync(join(iconset, `icon_${size}x${size}${suffix}.png`))
+        const pixels = size * (suffix ? 2 : 1)
+        expect('icon width', png.readUInt32BE(16), pixels)
+        expect('icon height', png.readUInt32BE(20), pixels)
+      }
+    }
     expect('engine version', readKey('WiFiTestIperfVersion'), pin.version)
     expect('license digest', sha256(join(contents, 'Resources', 'iperf3-LICENSE.txt')), pin.licenseSha256)
     run('codesign', '--verify', '--strict', engine)

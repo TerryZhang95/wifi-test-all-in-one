@@ -54,9 +54,13 @@ test('unit-specific axes fit throughput, negative readings and zero without mixi
 test('the same legend identifies directions, wireless metrics and stable record indices without color', () => {
   assert.equal(metrics.download.color, 'var(--plot-down)')
   assert.equal(metrics.upload.color, 'var(--plot-up)')
-  assert.deepEqual(radio.map(key => [metrics[key].mark, metrics[key].color]), [
-    ['R', 'var(--plot-rssi)'], ['N', 'var(--plot-noise)'], ['S', 'var(--plot-snr)'], ['T', 'var(--plot-tx)'],
+  assert.deepEqual(radio.map(key => [metrics[key].name, metrics[key].color]), [
+    ['RSSI', 'var(--plot-rssi)'], ['Noise', 'var(--plot-noise)'],
+    ['SNR', 'var(--plot-snr)'], ['Tx Link Rate', 'var(--plot-tx)'],
   ])
+  const icons = radio.map(key => metrics[key].legendPath)
+  assert.equal(new Set(icons).size, radio.length)
+  for (const path of icons) assert.match(path, /^M[0-9]/)
   assert.equal(uploadDash, '8 6')
   assert.deepEqual(recordDashes, ['', '8 3', '2 4', '9 4 2 4'])
 })

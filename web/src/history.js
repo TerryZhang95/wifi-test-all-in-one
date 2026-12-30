@@ -1,4 +1,12 @@
-import { validRecord } from './native.js'
+import { localTime, validRecord } from './native.js'
+
+// Keep the collision suffix of a saved result. Older files and unsaved
+// results also get a short download name without exposing their task ID.
+export function exportStem({ fileName, savedAt, startedAt }) {
+  if (/^WiFi-Test-[0-9]{8}-[0-9]{6}(-[0-9]+)?\.json$/.test(fileName)) return fileName.slice(0, -5)
+  const time = localTime(savedAt || startedAt)
+  return time === '—' ? 'WiFi-Test' : 'WiFi-Test-' + time.replace(/[-:]/g, '').replace(' ', '-')
+}
 
 function visible(record) {
   return typeof record?.id === 'string' && record.id.length > 0 && validRecord(record)

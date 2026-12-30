@@ -4,6 +4,10 @@ Run `./packaging/build.sh` from the project root in a native terminal on an Appl
 
 The script builds the web assets, the Go AppKit launcher with the `desktop` tag and a separate arm64 iPerf3 executable. The app and installer target macOS 12 or later. A normal `go build .` still builds the console program. The script does not install the app or publish the package.
 
+## App icon
+
+The installer includes the [shared Sample Gate icon](../assets/brand/README.md) in the signed app bundle. Inspection checks the icon entry, file digest and ten icon representations with macOS `iconutil`. The normal build uses the committed icon.
+
 ## Engine and licenses
 
 [ESnet iPerf3 3.22.2](https://github.com/esnet/iperf/releases/tag/3.22.2) ships unpatched. [The source pin](iperf3.json) records the [official release archive](https://downloads.es.net/pub/iperf/iperf-3.22.2.tar.gz), its published SHA-256 and the digest of the archive's full LICENSE. When changing the pin, verify the digest against the upstream release asset and review the license again. GitHub's automatically generated source snapshots have different hashes.

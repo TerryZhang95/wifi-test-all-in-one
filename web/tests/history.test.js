@@ -1,6 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { allHistoryIDs, historyPage, removeRecords, selectRecords } from '../src/history.js'
+import { allHistoryIDs, exportStem, historyPage, removeRecords, selectRecords } from '../src/history.js'
+
+test('export names keep saved suffixes and shorten legacy and unsaved results in local time', () => {
+  const savedAt = new Date(2026, 11, 30, 9, 5, 4, 938).toISOString()
+  const name = 'WiFi-Test-20261230-090504'
+  assert.equal(exportStem({ savedAt }), name)
+  assert.equal(exportStem({ startedAt: savedAt }), name)
+  assert.equal(exportStem({ fileName: 'WiFi-Test-20261229-220504.938000000-' + 'A'.repeat(26) + '.json', savedAt }), name)
+  assert.equal(exportStem({ fileName: name + '-2.json' }), name + '-2')
+  assert.equal(exportStem({ fileName: name + '.json' }), name)
+  assert.equal(exportStem({}), 'WiFi-Test')
+})
 
 function record(id) {
   return { id: String(id), spec: { role: 'client', direction: 'download', duration: 5, runs: 1 }, run: 1 }

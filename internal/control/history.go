@@ -10,17 +10,26 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
 
 // The host owns one file per client task. A browser never supplies a path.
-// UTC filenames sort across time zones and daylight-saving transitions.
 type history struct {
 	dir    string
 	mu     sync.Mutex
 	action func(string, string) error
+	cache  map[string]recordRef
+}
+
+// Local names can't be sorted across time zones or daylight-saving changes.
+// Cache only the fields needed for ID lookup and sorting, never sample arrays.
+type recordRef struct {
+	info  fs.FileInfo
+	id    string
+	saved time.Time
 }
 
 func newHistory() *history {
@@ -40,14 +49,30 @@ type page struct {
 const (
 	pageSize  = 10
 	maxRecord = 512 << 10
-	fileTime  = "20060102-150405.000000000"
+	fileTime  = "20060102-150405"
 )
 
 var taskID = regexp.MustCompile(`^[A-Z2-7]{26,64}$`)
-var filePattern = regexp.MustCompile(`^WiFi-Test-[0-9]{8}-[0-9]{6}\.[0-9]{9}-([A-Z2-7]{26,64})\.json$`)
+var filePattern = regexp.MustCompile(`^WiFi-Test-([0-9]{8}-[0-9]{6})(?:\.[0-9]{9}-([A-Z2-7]{26,64})|-(?:[2-9]|[1-9][0-9]+))?\.json$`)
 
-func filename(id string, saved time.Time) string {
-	return "WiFi-Test-" + saved.UTC().Format(fileTime) + "-" + id + ".json"
+func filename(saved time.Time, number int) string {
+	stem := "WiFi-Test-" + saved.Format(fileTime)
+	if number > 1 {
+		stem += "-" + strconv.Itoa(number)
+	}
+	return stem + ".json"
+}
+
+func matchesFilename(s snapshot, name string) bool {
+	m := filePattern.FindStringSubmatch(name)
+	if m == nil || s.FileName != name || s.SavedAt.IsZero() || !taskID.MatchString(s.ID) {
+		return false
+	}
+	if m[2] != "" {
+		return name == "WiFi-Test-"+s.SavedAt.UTC().Format(fileTime+".000000000")+"-"+s.ID+".json"
+	}
+	// Use the offset saved in the JSON, not today's local time zone.
+	return m[1] == s.SavedAt.Format(fileTime)
 }
 
 func (h *history) root(create bool) (*os.Root, error) {
@@ -69,10 +94,38 @@ func (h *history) root(create bool) (*os.Root, error) {
 	return os.OpenRoot(h.dir)
 }
 
-func (h *history) save(s snapshot) error {
-	if !taskID.MatchString(s.ID) || s.Spec.Role != "client" || s.FileName != filename(s.ID, s.SavedAt) {
+func (h *history) save(s *snapshot) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !taskID.MatchString(s.ID) || s.Spec.Role != "client" || s.SavedAt.IsZero() || s.FileName != "" {
 		return fs.ErrInvalid
 	}
+	root, err := h.root(true)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	stored := *s
+	for number := 1; ; number++ {
+		stored.FileName = filename(stored.SavedAt, number)
+		// Skip occupied names cheaply, including broken files and symlinks.
+		if _, err := root.Lstat(stored.FileName); err == nil {
+			continue
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		// A second app can win the race after Lstat. Never replace its file.
+		if err := publishRecord(root, stored); errors.Is(err, fs.ErrExist) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		s.FileName = stored.FileName
+		return nil
+	}
+}
+
+func publishRecord(root *os.Root, s snapshot) error {
 	data, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
@@ -80,13 +133,6 @@ func (h *history) save(s snapshot) error {
 	if len(data) > maxRecord {
 		return fs.ErrInvalid
 	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	root, err := h.root(true)
-	if err != nil {
-		return err
-	}
-	defer root.Close()
 	// Publish the complete file in one operation without overwriting an existing name.
 	tmp := ".save-" + rand.Text()
 	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
@@ -124,12 +170,69 @@ func readRecord(root *os.Root, name string) (snapshot, error) {
 	}
 	b, err := io.ReadAll(io.LimitReader(f, maxRecord+1))
 	if err != nil || len(b) > maxRecord || json.Unmarshal(b, &s) != nil || s.Schema != 1 || !s.ValidRecord() ||
-		s.FileName != name || filename(s.ID, s.SavedAt) != name || !taskID.MatchString(s.ID) {
+		!matchesFilename(s, name) {
 		return s, fs.ErrInvalid
 	}
 	// Older reports stored samples without a summary. Enrich on read only.
 	if s.WiFiReport == nil && len(s.WiFiSamples) > 0 {
 		s.WiFiReport = summarizeWiFi(s.WiFiSamples)
+	}
+	return s, nil
+}
+
+// Refresh the index under h.mu. External edits, replacements and deletions
+// must be visible even if they happened between two page requests.
+func (h *history) index(root *os.Root) (map[string]recordRef, int, error) {
+	entries, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
+		return nil, 0, err
+	}
+	cache := make(map[string]recordRef, len(entries))
+	ids := make(map[string]recordRef, len(entries))
+	skipped := 0
+	for _, entry := range entries {
+		name := entry.Name()
+		if !filePattern.MatchString(name) {
+			continue
+		}
+		fi, err := entry.Info()
+		if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxRecord {
+			skipped++
+			continue
+		}
+		ref, ok := h.cache[name]
+		if !ok || !os.SameFile(ref.info, fi) || ref.info.Size() != fi.Size() || !ref.info.ModTime().Equal(fi.ModTime()) {
+			s, err := readRecord(root, name)
+			if err != nil {
+				skipped++
+				continue
+			}
+			ref = recordRef{info: fi, id: s.ID, saved: s.SavedAt}
+		}
+		cache[name] = ref
+		// A duplicated ID is ambiguous for both pagination and deletion.
+		if old, exists := ids[ref.id]; exists {
+			if old.id != "" {
+				skipped++
+			}
+			skipped++
+			ids[ref.id] = recordRef{}
+			continue
+		}
+		ids[ref.id] = ref
+	}
+	h.cache = cache
+	return ids, skipped, nil
+}
+
+// The index is only a hint. Reopen the selected file and verify its contents
+// before sending a record to the browser or handing a path to Finder.
+func (h *history) load(root *os.Root, ref recordRef) (snapshot, error) {
+	name := ref.info.Name()
+	s, err := readRecord(root, name)
+	if err != nil || s.ID != ref.id || !s.SavedAt.Equal(ref.saved) {
+		delete(h.cache, name)
+		return snapshot{}, fs.ErrInvalid
 	}
 	return s, nil
 }
@@ -146,36 +249,44 @@ func (h *history) list(before string) (page, error) {
 		return out, err
 	}
 	defer root.Close()
-	entries, err := fs.ReadDir(root.FS(), ".")
+	ids, skipped, err := h.index(root)
 	if err != nil {
 		return out, err
 	}
-	slices.Reverse(entries)
-	for _, entry := range entries {
-		name := entry.Name()
-		match := filePattern.FindStringSubmatch(name)
-		if match == nil {
-			continue
+	if before == "" {
+		out.Skipped = skipped
+	} else if ids[before].id == "" {
+		return out, fs.ErrNotExist
+	}
+	refs := make([]recordRef, 0, len(ids))
+	for _, ref := range ids {
+		if ref.id != "" {
+			refs = append(refs, ref)
 		}
+	}
+	slices.SortFunc(refs, func(a, b recordRef) int {
+		if order := b.saved.Compare(a.saved); order != 0 {
+			return order
+		}
+		return strings.Compare(b.id, a.id)
+	})
+	for _, ref := range refs {
 		if before != "" {
-			if match[1] == before {
+			if ref.id == before {
 				before = ""
 			}
-			continue
-		}
-		s, err := readRecord(root, name)
-		if err != nil {
-			out.Skipped++
 			continue
 		}
 		if len(out.Records) == pageSize {
 			out.Next = out.Records[pageSize-1].ID
 			break
 		}
+		s, err := h.load(root, ref)
+		if err != nil {
+			out.Skipped++
+			continue
+		}
 		out.Records = append(out.Records, s)
-	}
-	if before != "" {
-		return out, fs.ErrNotExist
 	}
 	return out, nil
 }
@@ -191,24 +302,20 @@ func (h *history) apply(action, id string) error {
 		return err
 	}
 	defer root.Close()
-	entries, err := fs.ReadDir(root.FS(), ".")
+	ids, _, err := h.index(root)
 	if err != nil {
 		return err
 	}
-	var name string
-	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), "-"+id+".json") && filePattern.MatchString(e.Name()) {
-			if name != "" {
-				return fs.ErrInvalid
-			}
-			name = e.Name()
-		}
-	}
-	if name == "" {
+	ref, ok := ids[id]
+	if !ok {
 		return fs.ErrNotExist
 	}
-	if _, err = readRecord(root, name); err != nil {
+	if ref.id == "" {
+		return fs.ErrInvalid
+	}
+	s, err := h.load(root, ref)
+	if err != nil {
 		return err
 	}
-	return h.action(action, filepath.Join(h.dir, name))
+	return h.action(action, filepath.Join(h.dir, s.FileName))
 }

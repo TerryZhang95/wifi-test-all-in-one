@@ -249,9 +249,9 @@ func (c *roleTask) finish(s iperf.Snapshot) {
 	})
 	c.current.WiFiReport = summarizeWiFi(c.current.WiFiSamples)
 	c.current.SavedAt = time.Now()
-	c.current.FileName = filename(s.ID, c.current.SavedAt)
-	if err := c.owner.history.save(c.enrich(s)); err != nil {
-		c.current.FileName = ""
+	result := c.enrich(s)
+	if err := c.owner.history.save(&result); err != nil {
 		c.current.SaveError = "Result not saved. Check available space and folder permissions, then export a copy."
 	}
+	c.current.FileName = result.FileName
 }

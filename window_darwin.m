@@ -26,9 +26,9 @@ extern void stopMac(void);
 - (void)selectMode:(id)sender {
     BOOL native = mode.selectedSegment == 0;
     hint.stringValue = native ?
-        @"Test this Mac or accept connections in the dashboard. Stop it to switch modes. Closing this window ends all tests." :
+        @"Start the local dashboard to run a test. To accept connections, choose Server and click Start server there." :
         @"On a trusted network, open a LAN address below on another device. Stop sharing to switch modes or close this window to quit.";
-    status.stringValue = native ? @"Native test stopped" : @"Sharing stopped";
+    status.stringValue = native ? @"Dashboard stopped" : @"Sharing stopped";
     toggle.title = native ? @"Start dashboard" : @"Start sharing";
     addresses.stringValue = @"";
     mode.enabled = YES;
@@ -53,10 +53,11 @@ extern void stopMac(void);
     }
     running = YES;
     status.stringValue = native ? @"Dashboard running" : @"Sharing on your network";
+    if (native) hint.stringValue = @"Stop the dashboard to switch modes. Closing this window ends all managed tests and listeners.";
     toggle.title = native ? @"Stop dashboard" : @"Stop sharing";
     browser.enabled = YES;
     mode.enabled = NO;
-    if (sender || ![NSProcessInfo.processInfo.arguments containsObject:@"--no-browser"]) [self openPage:nil];
+    if (![NSProcessInfo.processInfo.arguments containsObject:@"--no-browser"]) [self openPage:nil];
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
@@ -87,7 +88,6 @@ extern void stopMac(void);
     [window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
     [self selectMode:nil];
-    [self changeState:nil];
 }
 
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)app { return YES; }

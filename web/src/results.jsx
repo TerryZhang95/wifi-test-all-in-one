@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { active, comparable, localTime, receiverRow, summary } from './native.js'
-import { allHistoryIDs, historyPage, removeRecords, selectRecords } from './history.js'
+import { allHistoryIDs, exportStem, historyPage, removeRecords, selectRecords } from './history.js'
 import { samplesCSV } from './sample-csv.js'
 import './measurements.css'
 import './history.css'
@@ -72,13 +72,12 @@ function Radio({ task, wifi, detail }) {
 }
 
 function exportSamples(record) {
-  const stem = (record.fileName || 'WiFi-Test').replace(/\.json$/i, '')
-  download(stem + '.csv', samplesCSV(record), 'text/csv;charset=utf-8')
+  download(exportStem(record) + '.csv', samplesCSV(record), 'text/csv;charset=utf-8')
 }
 
 export function exportResult(record) {
   if (!confirm('The file includes network addresses and your note. Download a JSON copy?')) return
-  download(record.fileName || 'WiFi-Test-' + record.id + '.json', JSON.stringify(record, null, 2), 'application/json')
+  download(exportStem(record) + '.json', JSON.stringify(record, null, 2), 'application/json')
 }
 
 function download(filename, content, type) {
