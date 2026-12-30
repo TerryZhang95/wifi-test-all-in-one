@@ -1,36 +1,49 @@
-# Local desktop packaging
+# Apple Silicon preview packaging
 
-Run `./packaging/build.sh` from the project root on macOS. Install the Go and Node toolchains described in the [source build](../README.md#build-from-source), Xcode Command Line Tools and NSIS 3 (`brew install makensis`). Make sure `makensis` can find its standard include files. No Windows VM is needed to create the installer.
+Run `./packaging/build.sh` from the project root in a native terminal on an Apple Silicon Mac. Use a clean checkout with history through the [numbering baseline](../docs/versioning.md), Xcode Command Line Tools and the Go and Node toolchains from the [source build](../README.md#build-from-source). The build downloads npm packages and the pinned iPerf3 source. No Windows toolchain, NSIS, Intel build, Homebrew library or separate iPerf3 installation is needed.
 
-The script bundles the client once and builds the server with the `desktop` tag. Both native launchers use the same embedded assets and HTTP server as the CLI. The macOS app uses AppKit and the Windows executable uses Win32. A standard `go build .` still builds the console application.
+The script builds the web assets, the Go AppKit launcher with the `desktop` tag and a separate arm64 iPerf3 executable. The app and installer target macOS 12 or later. A normal `go build .` still builds the console program. The script does not install the app or publish the package.
 
-Use a clean checkout with history through the [numbering baseline](../docs/versioning.md). Each source commit gets its own `bin/installers/<full Git revision>/` directory. Two branches can therefore produce the same [numeric version](../docs/versioning.md) without overwriting each other’s files. For example, a build of version `0.1.3` produces the following files.
+## Engine and licenses
 
-- `WiFi-Test-0.1.3-macOS-universal.pkg`
-- `WiFi-Test-0.1.3-Windows-x64-Setup.exe`
-- `WiFi-Test-0.1.3-SHA256SUMS.txt`
-- `build.json` with the version, full revision and SHA-256 digest for each installer
+[ESnet iPerf3 3.22.2](https://github.com/esnet/iperf/releases/tag/3.22.2) ships unpatched. [The source pin](iperf3.json) records the [official release archive](https://downloads.es.net/pub/iperf/iperf-3.22.2.tar.gz), its published SHA-256 and the digest of the archive's full LICENSE. When changing the pin, verify the digest against the upstream release asset and review the license again. GitHub's automatically generated source snapshots have different hashes.
 
-The macOS Info.plist and Windows installer comments retain the full Git revision. Keep the manifest and checksums alongside the installers. To check a build from the current commit, run these commands from the repository root.
+The build checks the archive before extraction and links libiperf statically into `Contents/MacOS/iperf3`. OpenSSL and iPerf3 authentication are disabled. Use only a trusted local network. The app includes the upstream notices at `Contents/Resources/iperf3-LICENSE.txt`. The engine is ad hoc signed first, followed by the app. The installer has no Developer ID signature or notarization. macOS may block this private preview.
+
+## Check a package without installing
+
+The build expands the package and checks its architecture, signatures, library paths, license, version and source revision before recording it. Each commit has its own `bin/installers/<full Git revision>/` directory. It contains `WiFi-Test-<version>-macOS-arm64.pkg`, `WiFi-Test-<version>-SHA256SUMS.txt` and `build.json`. Keep these files together.
+
+Run the following checks from the project root after building. The last digest should match `iperf3.sha256` in `build.json`.
 
 ```sh
+version=$(node tools/version.mjs --check)
 cd "bin/installers/$(git rev-parse HEAD)"
 cat build.json
-shasum -a 256 -c WiFi-Test-*-SHA256SUMS.txt
+shasum -a 256 -c "WiFi-Test-$version-SHA256SUMS.txt"
+work=$(mktemp -d)
+pkgutil --expand-full "WiFi-Test-$version-macOS-arm64.pkg" "$work/expanded"
+app="$work/expanded/server.pkg/Payload/WiFi Test.app"
+engine="$app/Contents/MacOS/iperf3"
+codesign --verify --strict "$engine"
+codesign --verify --deep --strict "$app"
+otool -L "$engine"
+shasum -a 256 "$engine"
 ```
 
-## Preview checks
-
-Run these commands from the repository root after bundling the client.
+For a trusted local build, check the extracted executable in the same shell. This starts a one-shot listener on loopback for each direction. Choose another unused port if 55201 is occupied.
 
 ```sh
-go test -race ./...
-go test -race -tags desktop ./...
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet -tags desktop ./...
+"$engine" --version
+for direction in download upload; do
+  "$engine" -s -1 -B 127.0.0.1 -p 55201 --idle-timeout 5 &
+  server=$!
+  sleep 1
+  reverse=
+  if [ "$direction" = download ]; then reverse=-R; fi
+  "$engine" -c 127.0.0.1 -p 55201 -O 1 -t 5 -P 1 $reverse --json-stream
+  wait "$server"
+done
 ```
 
-The desktop test uses a loopback listener to check port contention, repeated starts, a successful HTTP response, shutdown and restart. On macOS inspect the extracted package with `pkgutil --expand-full`, check both architectures with `lipo -archs`, and verify the application with `codesign --verify --strict --all-architectures`. The app has an ad hoc signature. The package has no Developer ID signature or notarization. The Windows installer has no Authenticode signature.
-
-For the macOS preview, test installation, launch, duplicate launch, stop, restart, port conflicts, upgrades and removal. Confirm the listening port is released on exit.
-
-For the Windows preview, verify the installer checksum against the generated SHA-256 manifest. Test and extract the NSIS archive, then check for the x64 GUI executable and uninstaller. Record this as package verification only. It gives no evidence of Windows runtime behavior.
+Confirm each run ends with a positive receiver summary. Loopback checks the packaged engine only. For installation acceptance, use a separate Apple Silicon Mac without development tools or iPerf3. Check fresh installation in Applications, launch, stop, restart, upgrade, removal and port release on exit. Record two-device Wi-Fi tests separately.

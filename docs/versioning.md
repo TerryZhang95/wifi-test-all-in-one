@@ -24,6 +24,12 @@ To start a new series, set the baseline to the main commit immediately before th
 1. Use a full Git checkout. Follow the [source build](../README.md#build-from-source) after changing commits, including server-only changes. The web build writes the identity into the bundle embedded by Go.
 2. A modified checkout produces a `.dirty` suffix. A checkout without the baseline in its first-parent history uses `dev` and retains the full revision when available. A source archive without Git uses `dev`. Fetch complete history to recover numbering in a shallow clone. Packaging rejects dirty, unnumbered or mismatched builds.
 3. Review the current PR diff and its dependencies. Run the relevant tests locally and resolve blocking findings before merging the reviewed head. Retest if it changes. This repository does not rely on GitHub Actions.
-4. Use [desktop packaging](../packaging/README.md) from the clean merged commit. Only distribute the main build as an upgrade. Keep the generated manifest and checksums with the installers. Compare numeric versions for upgrade ordering.
+4. Use [Apple Silicon packaging](../packaging/README.md) from the clean merged commit. Only distribute the main build as an upgrade. Keep the generated manifest and checksums with the installer. Compare numeric versions for upgrade ordering.
+
+## Apple Silicon package identity
+
+The build calls `node tools/version.mjs --record REVISION PKG` with one arm64 installer. The recorder compares the clean checkout and web bundle with the requested revision, then checks the filename, package metadata and app's Info.plist. A different commit with the same numeric version fails this check.
+
+The output directory is `bin/installers/<full Git revision>/`. In `build.json`, `version` and `revision` identify WiFi Test. The `sha256` map and checksum file cover the single installer. The separate `iperf3` object records the engine version, source URL, source archive digest, license digest and SHA-256 of the signed executable extracted from that package. The engine version follows [ESnet's release](../packaging/iperf3.json) independently of the app version. Earlier desktop builds retain their original manifests.
 
 A build identifier records source provenance. It does not guarantee identical installer bytes after rebuilding, publication, signing or hardware acceptance.

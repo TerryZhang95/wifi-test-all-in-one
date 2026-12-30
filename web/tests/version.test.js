@@ -50,18 +50,39 @@ test('first-parent numbering, separate branch identities and package checks', t 
 test('identical version numbers retain separate installer manifests and checksums', t => {
   const dir = mkdtempSync(join(tmpdir(), 'wifi-installers-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
-  const name = 'WiFi-Test-0.1.2-macOS-universal.pkg'
+  const name = 'WiFi-Test-0.1.2-macOS-arm64.pkg'
   const file = join(dir, name)
   const first = { version: '0.1.2', revision: 'a'.repeat(40) }
   const second = { ...first, revision: 'b'.repeat(40) }
   writeFileSync(file, 'abc')
-  const a = recordInstallers(dir, first, [file])
+  const iperf3 = { version: '3.22.2', sha256: '1'.repeat(64) }
+  const inspect = (pkg, build) => {
+    assert.equal(pkg, file)
+    assert.equal(build.version, '0.1.2')
+    return iperf3
+  }
+  const a = recordInstallers(dir, first, [file], inspect)
   writeFileSync(file, 'different')
-  const b = recordInstallers(dir, second, [file])
+  const b = recordInstallers(dir, second, [file], inspect)
   assert.notEqual(a, b)
   assert.equal(readFileSync(join(a, name), 'utf8'), 'abc')
   assert.equal(readFileSync(join(b, name), 'utf8'), 'different')
   const digest = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
-  assert.deepEqual(JSON.parse(readFileSync(join(a, 'build.json'))), { ...first, sha256: { [name]: digest } })
+  assert.deepEqual(JSON.parse(readFileSync(join(a, 'build.json'))), { ...first, iperf3, sha256: { [name]: digest } })
   assert.equal(readFileSync(join(a, 'WiFi-Test-0.1.2-SHA256SUMS.txt'), 'utf8'), digest + '  ' + name + '\n')
+})
+
+test('reject missing, mixed or stale installers before writing a manifest', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'wifi-invalid-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const build = { version: '0.1.2', revision: 'a'.repeat(40) }
+  const pkg = join(dir, 'WiFi-Test-0.1.2-macOS-arm64.pkg')
+  const stale = join(dir, 'WiFi-Test-0.1.1-macOS-arm64.pkg')
+  const win = join(dir, 'WiFi-Test-0.1.2-Windows-x64-Setup.exe')
+  for (const files of [[], [stale], [win], [pkg, win], [pkg, pkg]]) {
+    assert.throws(() => recordInstallers(dir, build, files), /installer names and version/)
+  }
+  const mismatch = () => { throw new Error('Unexpected app revision') }
+  assert.throws(() => recordInstallers(dir, build, [pkg], mismatch), /Unexpected app revision/)
+  assert.throws(() => readFileSync(join(dir, build.revision, 'build.json')), { code: 'ENOENT' })
 })
