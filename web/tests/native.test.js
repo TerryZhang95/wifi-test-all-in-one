@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
-import { applySettings, protocolDefaults, comparable, localTime, validBitrate, validRecord, defaults, localAddress, localControl, observe, rememberedPeer, serverRequest, receiverRow, selfTest, summary, validAddress, validPort } from '../src/native.js'
+import { applySettings, protocolDefaults, comparable, localTime, validBitrate, validRecord, defaults, localAddress, localControl, observe, sameEndpoint, clientUsingListener, serverRequest, receiverRow, selfTest, summary, validAddress, validPort } from '../src/native.js'
 
 const spec = { role: 'client', address: '192.168.0.2', port: 5201, ...defaults }
 const warmup = { spec, id: 'a', seq: 1, phase: 'warmup', direction: 'download', run: 1 }
@@ -45,7 +45,7 @@ test('loopback adapter isolates the session token and sends fixed commands', asy
   await engine.snapshot()
   await engine.start(spec)
   await engine.cancel('a')
-  assert.deepEqual(calls.map(c => c.path), ['info', 'status', 'start', 'cancel'].map(s => '/api/native/' + s))
+  assert.deepEqual(calls.map(c => c.path), ['info', 'status?role=client', 'start', 'cancel'].map(s => '/api/native/' + s))
   assert.deepEqual(calls[0].headers, {})
   for (const call of calls.slice(1)) {
     assert.equal(call.headers['X-WiFi-Token'], 'session')
@@ -56,7 +56,7 @@ test('loopback adapter isolates the session token and sends fixed commands', asy
 })
 
 // Deterministic client-only engine. No browser, command line or loopback service required.
-async function simulate(t, snapshots, overrides = {}) {
+async function simulate(t, snapshots, overrides = {}, role = 'client') {
   const updates = []
   let tick
   const engine = {
@@ -66,7 +66,7 @@ async function simulate(t, snapshots, overrides = {}) {
     cancel: async id => ({ ...running, id, seq: 4, phase: 'cancelled' }),
     ...overrides,
   }
-  const control = observe(engine, state => updates.push(state), callback => { tick = callback })
+  const control = observe(engine, state => updates.push(state), callback => { tick = callback }, role)
   t.after(control.close)
   await setImmediate()
   return { ...control, state: () => updates.at(-1), poll: () => tick() }
@@ -121,9 +121,10 @@ test('lost start response blocks another start until the host confirms its state
   assert.equal(sim.state().current.phase, 'running')
 })
 
-test('listener can stop while waiting or connected, with client starts locked out', async t => {
+test('a listener observer cannot start a client task and cancels only its listener', async t => {
   const listener = { spec: { role: 'server', address: spec.address, port: 5201 }, id: 's', seq: 1, phase: 'listening' }
-  const sim = await simulate(t, [listener, { ...listener, seq: 2, phase: 'connected' }])
+  const sim = await simulate(t, [listener, { ...listener, seq: 2, phase: 'connected' }],
+    { cancel: async id => ({ ...listener, id, seq: 3, phase: 'cancelled' }) }, 'server')
   sim.start(spec)
   assert.equal(sim.state().current.phase, 'listening')
   await sim.poll()
@@ -235,13 +236,64 @@ test('edited history files cannot request an unbounded run list or summary', () 
   assert.equal(validRecord({ ...complete, samples: [{ run: 1e12 }] }), false)
 })
 
-test('only a valid remote peer is restored after opening the dashboard', () => {
-  const addresses = [{ address: '192.168.1.21' }]
-  for (const address of ['127.0.0.1', '192.168.1.21', 'invalid']) {
-    assert.deepEqual(rememberedPeer({ address, port: 52756 }, addresses), { address: '', port: 5201 })
+test('concurrent observers recover independently and cancelling a client preserves the server', async t => {
+  const roles = [], cancelled = []
+  const server = { spec: { role: 'server', address: spec.address, port: spec.port }, id: 's', phase: 'listening' }
+  const host = {
+    snapshot: async role => {
+      roles.push(role)
+      return role === 'server' ? server : running
+    },
+    cancel: async id => {
+      cancelled.push(id)
+      return { ...(id === server.id ? server : running), phase: 'cancelled', seq: 5 }
+    },
   }
-  const remote = { address: '192.168.1.20', port: 5234 }
-  assert.deepEqual(rememberedPeer(remote, addresses), remote)
+  const test = await simulate(t, [], host)
+  const listener = await simulate(t, [], host, 'server')
+  assert.deepEqual(roles, ['client', 'server'])
+  assert.equal(test.state().current.id, running.id)
+  assert.equal(listener.state().current.id, server.id)
+  assert.ok(clientUsingListener(test.state(), server.spec))
+  test.cancel()
+  await setImmediate()
+  assert.equal(test.state().current.phase, 'cancelled')
+  assert.equal(listener.state().current.phase, 'listening')
+  assert.equal(clientUsingListener(test.state(), server.spec), false)
+  listener.cancel()
+  await setImmediate()
+  assert.deepEqual(cancelled, [running.id, server.id])
+})
+
+test('managed listener controls exclude duplicate endpoints and protect only matching active tests', () => {
+  assert.ok(sameEndpoint(spec, { address: spec.address, port: String(spec.port) }))
+  assert.equal(sameEndpoint(spec, null), false)
+  for (const endpoint of [{ ...spec, address: '127.0.0.1' }, { ...spec, port: 5202 }]) {
+    assert.equal(clientUsingListener({ current: running }, endpoint), false)
+    assert.equal(sameEndpoint(spec, endpoint), false)
+  }
+  assert.ok(clientUsingListener({ current: complete, pending: true }, spec))
+  assert.ok(clientUsingListener({ current: complete, offline: true }, spec))
+  assert.equal(clientUsingListener({ current: complete }, spec), false)
+})
+
+test('role-specific polls and explicit profile actions use separate authenticated endpoints', async () => {
+  const calls = []
+  const api = localControl(async (path, options) => {
+    calls.push({ path, ...options })
+    return Response.json({ token: 'session' })
+  })
+  await api.capabilities()
+  await api.snapshot('server')
+  await api.snapshot('client')
+  await api.profiles()
+  const profile = { name: 'Lab', settings: defaults }
+  await api.saveProfile(profile)
+  await api.deleteProfile('id')
+  assert.deepEqual(calls.slice(1).map(c => c.path.split('/').at(-1)),
+    ['status?role=server', 'status?role=client', 'profiles', 'save-profile', 'delete-profile'])
+  for (const call of calls.slice(1)) assert.equal(call.headers['X-WiFi-Token'], 'session')
+  assert.deepEqual(calls.filter(c => c.method === 'POST').map(c => JSON.parse(c.body)), [profile, { id: 'id' }])
 })
 
 test('entering Server binds the chosen local endpoint and never advertises loopback', () => {

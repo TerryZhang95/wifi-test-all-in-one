@@ -1,12 +1,11 @@
 .native { font-size: 15px; overflow-wrap: anywhere }
 .native header { display: flex; gap: 8px }
-.native header span, .native footer, .native p {
+.native header span, .native p {
   color: #536589;
   font-size: 14px;
   line-height: 1.5;
 }
 .native p { margin: 0 }
-.native footer { margin-top: 18px; text-align: center; font-size: 13px }
 .native .loading { padding: 48px 24px }
 .roles {
   display: flex;
@@ -81,7 +80,7 @@ main:has(.native) { width: min(1080px, 94vw) }
 .protocols { margin: 0; background: #f0f4fd; padding: 3px; border-radius: 12px }
 .protocols button { border-radius: 10px }
 .protocols button[aria-pressed=true], .udp-target button[aria-pressed=true] { color: white; background: #3b54c8; border-color: #3b54c8 }
-.protocol-settings { display: grid; gap: 2px }
+.protocol-settings { display: grid }
 .protocol-settings button { grid-area: auto; margin-bottom: 4px; border-radius: 10px }
 .udp-target { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, auto); gap: 6px; align-items: end; margin: 8px 0 }
 .udp-target label { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr) }
@@ -146,7 +145,7 @@ main:has(.native) { width: min(1080px, 94vw) }
   .native .history > p { margin-top: 6px }
 }
 @media (max-width: 790px) {
-  .busy .configuration > :is(h2, h2 + p, label, .endpoint, .bind, .protocols), .busy .protocol-settings button { display: none }
+  .busy .configuration > :is(h2, label, .endpoint, .bind, .protocols, .protocol-settings) { display: none }
   .busy .configuration { gap: 8px }
   .busy .route { padding: 10px 14px }
 }
@@ -155,3 +154,15 @@ main:has(.native) { width: min(1080px, 94vw) }
 .local-servers p { font-size: 13px }
 .local-servers code { color: #006b5b; font-size: 14px }
 .local-servers .advanced { margin: 0; padding: 0 5px; height: 32px; flex: none; font-size: 13px }
+.managed-server {
+  padding: 10px 12px;
+  background: #ecf9f6;
+  border: 1px solid #cdebe4;
+  border-radius: 12px;
+  color: #006b5b;
+  font-size: 14px;
+}
+.managed-server > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px }
+.managed-server > div + div { margin-top: 8px; justify-content: flex-start }
+.managed-server .advanced { padding: 0 12px; height: 40px; font-size: 13px }
+.managed-server code { user-select: all }

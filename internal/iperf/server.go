@@ -38,7 +38,10 @@ func (m *Manager) serve(ctx context.Context, s Spec) string {
 	startupDeadline := time.Now().Add(5 * time.Second)
 	ready := time.NewTimer(100 * time.Millisecond)
 	defer ready.Stop()
-	limit := time.NewTimer(m.idle)
+	// The listener remains available between tests until explicitly stopped.
+	// Bound each active transfer independently of that listener lifetime.
+	limit := time.NewTimer(35 * time.Second)
+	limit.Stop()
 	defer limit.Stop()
 	connected := false
 	var lastError string
@@ -68,10 +71,7 @@ func (m *Manager) serve(ctx context.Context, s Spec) string {
 			m.setPhase("listening")
 			m.mu.Unlock()
 		case <-limit.C:
-			if connected {
-				return timedOut
-			}
-			return ""
+			return timedOut
 		case e, ok := <-p.events:
 			if !ok {
 				if lastError != "" {
@@ -111,7 +111,7 @@ func (m *Manager) serve(ctx context.Context, s Spec) string {
 			case "end":
 				if connected {
 					connected = false
-					limit.Reset(m.idle)
+					limit.Stop()
 					m.mu.Lock()
 					m.setPhase("listening")
 					m.state.Peer = ""

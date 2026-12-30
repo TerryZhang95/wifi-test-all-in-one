@@ -1,6 +1,8 @@
 # Native TCP and UDP engine
 
-Create one `iperf.New(absoluteExecutablePath)` per app. The host owns session
+Create a client with `iperf.New(absoluteExecutablePath)`. Use
+`client.NewIndependent()` for a listener that can run alongside it.
+The host owns session
 authorization, selection of a trusted executable, local subnet and interface
 checks, and exclusion of HTTP transfers. Give the manager a validated IPv4
 address and a port from 1024 to 65535. The manager never invokes a shell or
@@ -27,7 +29,8 @@ A server spec includes only role `server`, address and port. The host checks
 that the address can be bound and probes the local TCP listener before reporting
 readiness. A probe or a disconnected client can generate an iPerf3 error event
 even while the listener remains usable. A connected peer appears only after
-the iPerf3 start event. The server closes after ten idle minutes. It sets a
+the iPerf3 start event. The listener stays active between tests until the
+user stops it or the host shuts down. The server sets a
 35-second server duration limit and a 35-second watchdog from the start event.
 A watchdog timeout stops the listener. Reopen it to accept more tests.
 
@@ -82,7 +85,7 @@ The integration tests use ephemeral IPv4 loopback ports and generate sustained
 local traffic. They cover a bare TCP disconnect, cancellation and immediate
 reuse, three-stream TCP, UDP in both directions, idle and loaded RTTs on
 macOS, cancellation of a probe, a standard CLI client, occupied and
-closed ports, an accelerated idle timeout and listener cleanup. Fixture tests
+closed ports and explicit listener cleanup. Fixture tests
 exercise malformed output, receiver selection, nonzero exits, three rounds,
 cancellation during a pause and concurrent callers. Loopback validates
 interoperability on one computer. Wi-Fi comparisons require a separate peer.

@@ -1,6 +1,6 @@
 /** @jsxImportSource preact */
 import { useEffect, useState } from 'preact/hooks'
-import { validAddress } from './native.js'
+import { sameEndpoint, validAddress } from './native.js'
 
 export function useNetwork(engine, address, enabled) {
   const [preview, setPreview] = useState()
@@ -73,7 +73,7 @@ export function Discovery({ engine, choose }) {
 
 // A local listener does not need Bonjour. Reading the host's socket list
 // does not use a connection, including when the server accepts only one.
-export function LocalServers({ engine, choose, stopped }) {
+export function LocalServers({ engine, choose, managed }) {
   const [result, setResult] = useState()
   const [revision, setRevision] = useState(0)
   useEffect(() => {
@@ -98,15 +98,15 @@ export function LocalServers({ engine, choose, stopped }) {
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [engine, revision])
-  const servers = result?.servers ?? []
+  const servers = (result?.servers ?? []).filter(server => !sameEndpoint(server, managed))
+  if (managed && !servers.length && !result?.error) return null
   return <div class="local-servers">
     <div>
       <p role="status">{!result ? 'Checking this Mac…' : result.error ||
-        (servers.length ? 'iPerf3 listening on this Mac' : 'No iPerf3 server detected on this Mac')}</p>
+        (servers.length ? (managed ? 'Other local servers' : 'iPerf3 listening on this Mac') : 'No local iPerf3 listener')}</p>
       <button type="button" class="advanced" aria-label="Refresh local servers"
         onClick={() => { setResult(undefined); setRevision(n => n + 1) }}>Refresh</button>
     </div>
-    {stopped && <p>Switching to Client stops this app’s server.</p>}
     {servers.map(({ address, port }) => <div key={address + ':' + port}>
       <code>{address}:{port}</code>
       <button type="button" class="advanced" aria-label={'Use ' + address + ':' + port}

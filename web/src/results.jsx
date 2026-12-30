@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { active, comparable, localTime, receiverRow, summary } from './native.js'
 import { allHistoryIDs, historyPage, removeRecords, selectRecords } from './history.js'
 import './history.css'
+import './wifi-report.css'
 import { directions } from './settings.js'
 import { Icon, format } from './display.jsx'
 import { ComparisonChart, SpeedChart } from './chart.jsx'
@@ -12,23 +13,58 @@ const phases = {
   warmup: 'Warming up', pause: 'Between runs', cancelled: 'Cancelled', error: 'Incomplete', complete: 'Complete',
 }
 
-export function describe(spec) {
-  const protocol = spec.protocol === 'udp' ? `UDP · ${spec.bitrate} Mbps target` :
-    `TCP · ${spec.streams} stream${spec.streams === 1 ? '' : 's'}`
-  return `${directions[spec.direction]} · ${protocol}`
-}
-
 function metric(value, unit) {
   return value == null ? '—' : value + (unit ?? '')
 }
 
-export function Radio({ wifi }) {
-  const fields = [
-    ['PHY', wifi?.phy], ['Band', wifi?.band], ['Channel', wifi?.channel], ['Width', wifi?.width, ' MHz'],
-    ['RSSI', wifi?.rssi, ' dBm'], ['Noise', wifi?.noise, ' dBm'], ['SNR', wifi?.snr, ' dB'], ['Tx link', wifi?.txRate, ' Mbps'],
-  ]
-  return <section class="radio" aria-label="Wi-Fi details">
-    {fields.map(([label, value, unit]) => <div key={label}>{label}<b>{metric(value, unit)}</b></div>)}
+const categories = [
+  ['phy', 'PHY'], ['band', 'Band'], ['channel', 'Channel'], ['width', 'Width', ' MHz'],
+]
+const readings = [
+  ['rssi', 'RSSI', ' dBm'], ['noise', 'Noise', ' dBm'], ['snr', 'SNR', ' dB'], ['txRate', 'Tx link', ' Mbps'],
+]
+
+function RadioSummary({ report }) {
+  const start = localTime(report.firstAt)
+  const end = localTime(report.lastAt)
+  const sameDay = start.slice(0, 10) === end.slice(0, 10)
+  return <>
+    <div class="radio-period">
+      {report.sampleCount} {report.sampleCount === 1 ? 'sample' : 'samples'}
+      {report.firstAt && <> · {start}{end !== start && report.lastAt && ' – ' + (sameDay ? end.slice(11) : end)}</>}
+    </div>
+    {categories.map(([key, label, unit]) => <div key={key}>{label}
+      <b>{Array.isArray(report[key]) && report[key].length ? report[key].map(v => metric(v, unit)).join(', ') : '—'}</b>
+    </div>)}
+    <div class="table-scroll">
+      <table aria-label="Wi-Fi sample statistics">
+        <thead><tr><th>Metric</th><th>Min</th><th>Avg</th><th>Max</th><th>Samples</th></tr></thead>
+        <tbody>{readings.map(([key, label, unit]) => {
+          const stats = report[key]
+          return <tr key={key}>
+            <th scope="row">{label} ({unit.trim()})</th>
+            {['min', 'avg', 'max', 'count'].map(field =>
+              <td key={field} data-label={field === 'count' ? 'Samples' : field[0].toUpperCase() + field.slice(1)}>
+                {stats?.count > 0 && Number.isFinite(stats[field]) ? Number(stats[field].toFixed(2)) : '—'}
+              </td>)}
+          </tr>
+        })}</tbody>
+      </table>
+    </div>
+  </>
+}
+
+function Radio({ task, wifi, detail }) {
+  const path = task.selfTest ? 'Local Self-Test' : task.path
+  return <section class="radio" aria-label="Mac Wi-Fi environment">
+    <div class="radio-heading">
+      <strong>Mac Wi-Fi environment</strong>
+      {path && <span>Test path · {path}</span>}
+    </div>
+    {detail && task.wifiReport?.sampleCount > 0 ? <RadioSummary report={task.wifiReport} /> :
+      wifi ? [...categories, ...readings].map(([key, label, unit]) =>
+        <div key={key}>{label}<b>{metric(wifi[key], unit)}</b></div>) :
+        <span class="radio-empty">{detail ? 'No Wi-Fi samples recorded' : 'Wi-Fi readings unavailable'}</span>}
   </section>
 }
 
@@ -59,7 +95,8 @@ function ResultTable({ task }) {
   if (!task.results?.length) return null
   return <div class="table-scroll">
     <table>
-      <caption>Receiver results{udp && ' · ' + task.spec.bitrate + ' Mbps target'}</caption>
+      <caption>Receiver results{udp ? ' · ' + task.spec.bitrate + ' Mbps target' :
+        task.spec.streams > 1 && ' · ' + task.spec.streams + ' TCP streams'}</caption>
       <thead><tr><th>Run</th><th>Mbps</th>{task.spec.latency && <th>RTT (ms)</th>}
         {udp && <><th>Lost / total</th><th>Jitter (ms)</th></>}</tr></thead>
       <tbody>{task.results.map(r => <tr key={r.run + r.direction}>
@@ -105,7 +142,7 @@ export function Display({ task, offline, wifi, detail = false }) {
     {task.spec.latency && complete && !task.pathChanged && (task.idleMs == null || task.results.some(r => r.loadedMs == null)) &&
       <p>— indicates unavailable RTT. Check whether the server allows ping.</p>}
     {(detail || spec.protocol === 'udp' || spec.runs > 1) && <ResultTable task={task} />}
-    {(wifi || task.path === 'Wi-Fi') && <Radio wifi={wifi} />}
+    <Radio task={task} wifi={wifi} detail={detail} />
   </div>
 }
 
@@ -124,7 +161,9 @@ function Compare({ records }) {
           const { values } = summary(r)
           return <tr key={r.id}>
             <th scope="row">{match && <b>#{index + 1} · </b>}{localTime(r.savedAt)}<br />{r.note || r.fileName}</th>
-            <td>{r.path} · {r.spec.address}:{r.spec.port}<br />{describe(r.spec)}</td>
+            <td>{r.path} · {r.spec.address}:{r.spec.port}<br />
+              {r.spec.protocol === 'udp' ? `UDP · ${r.spec.bitrate} Mbps target` : `TCP × ${r.spec.streams}`}
+            </td>
             {['download', 'upload'].map(key => {
               const delta = values[key] - baseline[key]
               return <td key={key}>{format(values[key])}
@@ -166,8 +205,7 @@ function Record({ record, toggle, checked, compared, compare, limit, disabled, a
       </div>
     </div>
     {open && <div class="record-detail">
-      <p>Started {localTime(record.startedAt)} · Saved {time} · {record.path}</p>
-      <p>{describe(spec)} · {spec.duration} s each · {spec.warmup} s warm-up</p>
+      <p>Started {localTime(record.startedAt)} · {spec.duration} s per direction · {spec.warmup} s warm-up</p>
       {record.error && <p role="alert">{record.error}</p>}
       <Display task={record} wifi={record.wifi} detail />
       <button class="advanced" onClick={() => exportResult(record)}>Export JSON</button>

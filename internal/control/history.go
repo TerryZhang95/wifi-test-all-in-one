@@ -127,6 +127,10 @@ func readRecord(root *os.Root, name string) (snapshot, error) {
 		s.FileName != name || filename(s.ID, s.SavedAt) != name || !taskID.MatchString(s.ID) {
 		return s, fs.ErrInvalid
 	}
+	// Older reports stored samples without a summary. Enrich on read only.
+	if s.WiFiReport == nil && len(s.WiFiSamples) > 0 {
+		s.WiFiReport = summarizeWiFi(s.WiFiSamples)
+	}
 	return s, nil
 }
 

@@ -1,6 +1,7 @@
 package control
 
 import (
+	"bytes"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -8,8 +9,10 @@ import (
 	"net/netip"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/TerryZhang95/wifi-test-all-in-one/internal/iperf"
 )
@@ -87,6 +90,16 @@ func TestPrivateAPI(t *testing.T) {
 	status := request(api+"status", "GET", "")
 	status.Header.Set("X-WiFi-Token", result.Token)
 	check(status, 200)
+	for _, role := range []string{"client", "server", "invalid"} {
+		r := request(api+"status?role="+role, "GET", "")
+		check(r, 403)
+		r.Header.Set("X-WiFi-Token", result.Token)
+		if role == "invalid" {
+			check(r, 400)
+		} else if !strings.Contains(check(r, 200), `"phase":"idle"`) {
+			t.Fatal(role)
+		}
+	}
 	check(request(api+"start", "GET", ""), 405)
 	const valid = `{"role":"client","address":"127.0.0.1","port":15369,"streams":1,"warmup":1,"runs":1,"duration":5,"direction":"download"}`
 	start := func(body string) *http.Request {
@@ -163,9 +176,9 @@ func TestRepeatStartKeepsManagedServer(t *testing.T) {
 	endpoint := ln.Addr().String()
 	req := startRequest{Spec: iperf.Spec{Role: "server", Address: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port}}
 	ln.Close()
-	c := controller{engine: iperf.New(path)}
+	var c roleTask
+	c.init(&controller{}, iperf.New(path))
 	defer c.engine.Close()
-	c.engine.SetOnFinish(c.finish)
 	first, err := c.start(req, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -186,4 +199,198 @@ func TestRepeatStartKeepsManagedServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	ln.Close()
+}
+
+// Exercise the dashboard's real managed listener and client through one
+// authenticated session, without touching the user's history or LAN.
+func TestDualRoleDashboard(t *testing.T) {
+	path := os.Getenv("IPERF3")
+	if path == "" {
+		t.Skip("set IPERF3 to the bundled binary")
+	}
+	t.Setenv("HOME", t.TempDir())
+	const host = "127.0.0.1:17865"
+	const origin = "http://" + host
+	srv, cleanup := New(host, fstest.MapFS{}, iperf.New(path), "3.test")
+	defer cleanup()
+	var info struct{ Token string }
+	call := func(endpoint string, body any, code int, result any) {
+		t.Helper()
+		method := http.MethodGet
+		var data bytes.Buffer
+		if body != nil {
+			method = http.MethodPost
+			if err := json.NewEncoder(&data).Encode(body); err != nil {
+				t.Fatal(err)
+			}
+		}
+		req := httptest.NewRequest(method, origin+"/api/native/"+endpoint, &data)
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-WiFi-Token", info.Token)
+		w := httptest.NewRecorder()
+		srv.Handler.ServeHTTP(w, req)
+		if w.Code != code {
+			t.Fatalf("%s: got %d %s", endpoint, w.Code, w.Body)
+		}
+		if result != nil {
+			if err := json.Unmarshal(w.Body.Bytes(), result); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	call("info", nil, 200, &info)
+	status := func(role string) snapshot {
+		var s snapshot
+		call("status?role="+role, nil, 200, &s)
+		return s
+	}
+	await := func(role, phase string) snapshot {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			s := status(role)
+			if s.Phase == phase {
+				return s
+			}
+			if s.Phase == "error" || time.Now().After(deadline) {
+				t.Fatalf("wanted %s %s, got %s %s", role, phase, s.Phase, s.Error)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	address := ln.Addr().String()
+	ln.Close()
+	server := iperf.Spec{Address: "127.0.0.1", Port: port, Role: "server"}
+	client := startRequest{Spec: iperf.Spec{Address: server.Address, Port: port, Role: "client", Protocol: "udp", Bitrate: 10, Duration: 5, Streams: 1, Direction: "upload", Runs: 1}, Note: "test note"}
+	var listener, transfer, stopped snapshot
+	call("start", server, 200, &listener)
+	await("server", "listening")
+	if status("").ID != listener.ID || status("client").Phase != "idle" {
+		t.Fatal("server replaced client state")
+	}
+	call("start", client, 200, &transfer)
+	await("client", "running")
+	await("server", "connected")
+	call("start", client, 409, nil)
+	call("cancel", map[string]string{"id": listener.ID}, 409, nil)
+	if status("server").Phase != "connected" || status("client").Phase != "running" {
+		t.Fatal("same-endpoint stop interrupted a self-test")
+	}
+	call("cancel", map[string]string{"id": transfer.ID}, 200, &stopped)
+	if stopped.ID != transfer.ID || stopped.Phase != "cancelled" || stopped.FileName == "" || stopped.Note != client.Note {
+		t.Fatal(stopped)
+	}
+	if s := await("server", "listening"); s.ID != listener.ID || s.Note != "" || s.FileName != "" {
+		t.Fatal(s)
+	}
+	call("start", client, 200, &transfer)
+	call("cancel", map[string]string{"id": stopped.ID}, 409, nil)
+	s := await("client", "complete")
+	if s.ID != transfer.ID || !s.SelfTest || s.Path != "Local Self-Test" || len(s.Results) != 1 || s.FileName == "" {
+		t.Fatal(s)
+	}
+	if len(s.WiFiSamples) > 0 && (s.WiFiReport == nil || s.WiFiReport.SampleCount != len(s.WiFiSamples)) {
+		t.Fatal("missing Wi-Fi summary")
+	}
+	await("server", "listening")
+	stopped = snapshot{}
+	call("cancel", map[string]string{"id": listener.ID}, 200, &stopped)
+	if stopped.ID != listener.ID || stopped.Phase != "cancelled" || stopped.FileName != "" || status("").ID != transfer.ID || status("client").Phase != "complete" {
+		t.Fatal("cancelling listener changed saved test")
+	}
+	call("start", server, 200, &listener)
+	await("server", "listening")
+	call("start", client, 200, &transfer)
+	await("server", "connected")
+	cleanup()
+	if status("server").Phase != "cancelled" || status("client").Phase != "cancelled" {
+		t.Fatal("dashboard closed without stopping both roles")
+	}
+	ln, err = net.Listen("tcp4", address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln.Close()
+	var history page
+	call("history", nil, 200, &history)
+	if len(history.Records) != 3 || history.Records[1].ID != s.ID || history.Records[2].Phase != "cancelled" || history.Records[0].ID != transfer.ID {
+		t.Fatal("expected exactly three client records")
+	}
+}
+
+// A separate reference endpoint on another loopback port must survive both
+// stopping the dashboard listener and shutting down the dashboard itself.
+func TestIndependentServerStop(t *testing.T) {
+	path := os.Getenv("IPERF3")
+	if path == "" {
+		t.Skip("set IPERF3 to the bundled binary")
+	}
+	t.Setenv("HOME", t.TempDir())
+	freeEndpoint := func() iperf.Spec {
+		ln, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer ln.Close()
+		return iperf.Spec{Role: "server", Address: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port}
+	}
+	wait := func(m *iperf.Manager, phase string) {
+		t.Helper()
+		deadline := time.Now().Add(4 * time.Second)
+		for {
+			s := m.Snapshot()
+			if s.Phase == phase {
+				return
+			}
+			if s.Phase == "error" || time.Now().After(deadline) {
+				t.Fatalf("expected %s got %s %s", phase, s.Phase, s.Error)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	ref := iperf.New(path)
+	defer ref.Close()
+	target := freeEndpoint()
+	if _, err := ref.Start(target); err != nil {
+		t.Fatal(err)
+	}
+	wait(ref, "listening")
+	c := &controller{history: newHistory()}
+	c.server.init(c, iperf.New(path))
+	c.client.init(c, iperf.New(path))
+	defer c.close()
+	listener, err := c.server.start(startRequest{Spec: freeEndpoint()}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait(c.server.engine, "listening")
+	client := startRequest{Spec: iperf.Spec{Role: "client", Address: target.Address, Port: target.Port, Streams: 1, Duration: 5, Direction: "download", Protocol: "udp", Bitrate: 1, Runs: 1}}
+	test, err := c.client.start(client, []endpoint{{Address: target.Address}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait(c.client.engine, "running")
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for range 20 {
+				if c.server.status().ID != listener.ID || c.client.status().ID != test.ID {
+					t.Error("mixed role snapshots")
+				}
+			}
+		})
+	}
+	stopped, err := c.cancel(listener.ID)
+	wg.Wait()
+	if err != nil || stopped.Phase != "cancelled" || c.client.status().Phase != "running" || ref.Snapshot().Phase != "connected" {
+		t.Fatal("listener stop affected a separate transfer", err)
+	}
+	c.close()
+	wait(ref, "listening")
 }

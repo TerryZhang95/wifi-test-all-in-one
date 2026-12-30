@@ -1,0 +1,19 @@
+.profile-picker { display: flex; align-items: center; gap: 8px; min-width: 0 }
+.profile-picker > select { min-width: 0; flex: 1 }
+.profile-picker > button { flex: none; border-radius: 10px }
+.profile-picker > button:only-of-type:first-child { width: 100% }
+.profile-dialog { text-align: left }
+.profile-create, .profile-entry { display: flex; gap: 8px; align-items: center; padding: 14px 20px }
+.profile-create { align-items: end }
+.profile-create label, .profile-entry > div { flex: 1; min-width: 0 }
+.profile-entry { border-top: 1px solid #e4eaf6 }
+.profile-entry span { display: block; margin-top: 4px; font-size: 13px; color: #485878 }
+.profile-dialog button { font-size: 14px; flex: none; padding: 0 12px }
+.profile-dialog .danger { color: #b72b2b }
+.profile-dialog [role=alert] { margin: 8px 20px 16px }
+@media (max-width: 480px) {
+  .profile-create, .profile-entry { padding: 12px 16px }
+  .profile-dialog button { padding: 0 8px }
+  .profile-entry { flex-wrap: wrap }
+  .profile-entry > div { flex-basis: 100% }
+}

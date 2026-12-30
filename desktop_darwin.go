@@ -31,7 +31,7 @@ import (
 // All transitions are serialized by AppKit (or the single console goroutine).
 var engine *iperf.Manager
 var pageURL string
-var stopDiscovery func()
+var stopNative func()
 
 func runWindow() {
 	if len(os.Args) == 2 && (os.Args[1] == "--version" || os.Args[1] == "--revision") {
@@ -113,7 +113,7 @@ func startMac(native bool) (string, bool) {
 		return "Could not start the local dashboard. Try again.", false
 	}
 	engine = iperf.New(path)
-	running, stopDiscovery = control.New(ln.Addr().String(), root, engine, version)
+	running, stopNative = control.New(ln.Addr().String(), root, engine, version)
 	go running.Serve(ln)
 	pageURL = "http://" + ln.Addr().String() + "/native"
 	if version == "" {
@@ -124,14 +124,12 @@ func startMac(native bool) (string, bool) {
 
 //export stopMac
 func stopMac() {
-	if engine != nil {
-		engine.Close()
-		engine = nil
-	}
+	// Stop accepting new work, then reap both managed roles and discovery.
 	stopServing()
-	if stopDiscovery != nil {
-		stopDiscovery()
-		stopDiscovery = nil
+	if stopNative != nil {
+		stopNative()
+		stopNative = nil
+		engine = nil
 	}
 	pageURL = ""
 }

@@ -139,10 +139,12 @@ func TestLoopbackFailures(t *testing.T) {
 	if got.Error != "Connection refused. Start the iPerf3 server and check the port." {
 		t.Fatal(got)
 	}
-	m.idle = 500 * time.Millisecond
-	start(t, m, s)
-	await(t, m, "listening", time.Second)
-	await(t, m, "complete", time.Second)
+	task := start(t, m, s)
+	await(t, m, "listening", 3*time.Second)
+	if err := m.Cancel(task.ID); err != nil {
+		t.Fatal(err)
+	}
+	await(t, m, "cancelled", time.Second)
 	bind(t, s.Port).Close()
 	m.Close()
 	if _, err := m.Start(s); !errors.Is(err, ErrBusy) {
