@@ -12,7 +12,7 @@ The build checks the archive before extraction and links libiperf statically int
 
 ## Check a package without installing
 
-The build expands the package and checks its architecture, signatures, library paths, license files, version and source revision. It reads the Go version from the packaged launcher, checks it against the selected compiler and records it as `goVersion` in `build.json`. Each commit has its own `bin/installers/<full Git revision>/` directory. It contains `WiFi-Test-<version>-macOS-arm64.pkg`, `WiFi-Test-<version>-SHA256SUMS.txt` and `build.json`. Keep these files together.
+The build expands the package and checks its architecture, signatures, library paths, license files, version and source revision. It checks the packaged launcher for the expected Git commit, a clean checkout and the selected Go compiler. The compiler version appears as `goVersion` in `build.json`. Each commit has its own `bin/installers/<full Git revision>/` directory. It contains `WiFi-Test-<version>-macOS-arm64.pkg`, `WiFi-Test-<version>-SHA256SUMS.txt` and `build.json`. Keep these files together.
 
 Run the following checks from the project root after building. The last digest should match `iperf3.sha256` in `build.json`.
 

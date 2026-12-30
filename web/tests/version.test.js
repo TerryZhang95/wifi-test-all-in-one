@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { checkGoBuild } from '../../packaging/inspect.mjs'
 import { licenseFiles } from '../../packaging/licenses.mjs'
 import { checkPackage, identify, recordInstallers } from '../../tools/version.mjs'
 
@@ -46,6 +47,20 @@ test('first-parent numbering, separate branch identities and package checks', t 
   writeFileSync(join(dir, 'untracked'), 'local changes')
   assert.equal(current().version, merged.version + '.dirty')
   assert.throws(() => checkPackage(current(), current()), /clean Git/)
+})
+
+test('reject an outdated compiler, wrong revision or dirty packaged launcher', () => {
+  const version = 'go1.26.12'
+  const revision = 'a'.repeat(40)
+  const info = { GoVersion: version, Settings: [
+    { Key: 'vcs.revision', Value: revision }, { Key: 'vcs.modified', Value: 'false' },
+  ] }
+  checkGoBuild(info, version, revision)
+  assert.throws(() => checkGoBuild({ ...info, GoVersion: 'go1.26.2' }, version, revision), /toolchain/)
+  assert.throws(() => checkGoBuild(info, version, 'b'.repeat(40)), /launcher revision/)
+  assert.throws(() => checkGoBuild({ ...info, Settings: [] }, version, revision), /launcher revision/)
+  info.Settings[1].Value = 'true'
+  assert.throws(() => checkGoBuild(info, version, revision), /modified checkout/)
 })
 
 test('use the selected Go license and support the Homebrew libexec layout', t => {
