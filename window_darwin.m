@@ -3,60 +3,102 @@
 #import <Cocoa/Cocoa.h>
 #include <stdlib.h>
 
-extern char *toggleServer(int *active);
+extern char *openMacMode(int native, int *active);
+extern char *dashboardURL(void);
+extern void stopMac(void);
 
 @interface WiFiController : NSObject <NSApplicationDelegate> {
     NSWindow *window;
-    NSTextField *status, *addresses;
+    NSTextField *status, *addresses, *hint;
     NSButton *toggle, *browser;
+    NSSegmentedControl *mode;
+    BOOL running;
 }
 @end
 
 @implementation WiFiController
 - (void)openPage:(id)sender {
-    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"http://127.0.0.1:8080/"]];
+    char *url = dashboardURL();
+    if (*url) [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:[NSString stringWithUTF8String:url]]];
+    free(url);
+}
+
+- (void)selectMode:(id)sender {
+    BOOL native = mode.selectedSegment == 0;
+    hint.stringValue = native ?
+        @"Test this Mac or accept connections in the dashboard. Stop it to switch modes. Closing this window ends all tests." :
+        @"On a trusted network, open a LAN address below on another device. Stop sharing to switch modes or close this window to quit.";
+    status.stringValue = native ? @"Native test stopped" : @"Sharing stopped";
+    toggle.title = native ? @"Start dashboard" : @"Start sharing";
+    addresses.stringValue = @"";
+    mode.enabled = YES;
+    browser.enabled = NO;
 }
 
 - (void)changeState:(id)sender {
+    if (running) {
+        stopMac();
+        running = NO;
+        [self selectMode:nil];
+        return;
+    }
     int active;
-    char *text = toggleServer(&active);
+    BOOL native = mode.selectedSegment == 0;
+    char *text = openMacMode(native, &active);
     addresses.stringValue = [NSString stringWithUTF8String:text];
     free(text);
-    status.stringValue = active ? @"Server running" : @"Server stopped";
-    toggle.title = active ? @"Stop Server" : @"Start Server";
-    browser.enabled = active;
-    if (active) [self openPage:nil];
+    if (!active) {
+        status.stringValue = @"Could not start";
+        return;
+    }
+    running = YES;
+    status.stringValue = native ? @"Dashboard running" : @"Sharing on your network";
+    toggle.title = native ? @"Stop dashboard" : @"Stop sharing";
+    browser.enabled = YES;
+    mode.enabled = NO;
+    if (sender || ![NSProcessInfo.processInfo.arguments containsObject:@"--no-browser"]) [self openPage:nil];
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
-    window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 480, 315)
+    window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 512, 352)
         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable
         backing:NSBackingStoreBuffered defer:NO];
     window.title = @"WiFi Test";
     window.releasedWhenClosed = NO;
+    mode = [NSSegmentedControl segmentedControlWithLabels:@[@"Native iPerf3", @"Browser quick test"]
+        trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(selectMode:)];
+    mode.frame = NSMakeRect(24, 294, 464, 32);
+    mode.selectedSegment = 0;
     status = [NSTextField labelWithString:@""];
     status.font = [NSFont boldSystemFontOfSize:22];
-    status.frame = NSMakeRect(24, 257, 425, 33);
-    NSTextField *hint = [NSTextField wrappingLabelWithString:
-        @"Use only on a trusted network. Open a matching LAN address on your phone. Closing this window stops the server."];
-    hint.frame = NSMakeRect(24, 204, 430, 48);
+    status.frame = NSMakeRect(24, 247, 464, 33);
+    hint = [NSTextField wrappingLabelWithString:@""];
+    hint.frame = NSMakeRect(24, 194, 464, 50);
     addresses = [NSTextField wrappingLabelWithString:@""];
     addresses.selectable = YES;
     addresses.font = [NSFont monospacedSystemFontOfSize:14 weight:NSFontWeightRegular];
-    addresses.frame = NSMakeRect(24, 72, 432, 126);
-    toggle = [NSButton buttonWithTitle:@"Start Server" target:self action:@selector(changeState:)];
-    toggle.frame = NSMakeRect(177, 17, 137, 36);
-    browser = [NSButton buttonWithTitle:@"Open Browser" target:self action:@selector(openPage:)];
-    browser.frame = NSMakeRect(312, 17, 151, 36);
-    for (NSView *view in @[status,hint,addresses,toggle,browser]) [window.contentView addSubview:view];
+    addresses.frame = NSMakeRect(24, 70, 464, 118);
+    toggle = [NSButton buttonWithTitle:@"Start dashboard" target:self action:@selector(changeState:)];
+    toggle.frame = NSMakeRect(168, 17, 166, 36);
+    browser = [NSButton buttonWithTitle:@"Open browser" target:self action:@selector(openPage:)];
+    browser.frame = NSMakeRect(338, 17, 154, 36);
+    for (NSView *view in @[mode,status,hint,addresses,toggle,browser]) [window.contentView addSubview:view];
     [window center];
     [window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
+    [self selectMode:nil];
     [self changeState:nil];
 }
 
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)app { return YES; }
+- (void)applicationWillTerminate:(NSNotification *)notification { stopMac(); }
 @end
+
+static void terminateOnMain(void *context) { [NSApp terminate:nil]; }
+
+void quitWindow(void) {
+    dispatch_async_f(dispatch_get_main_queue(), NULL, terminateOnMain);
+}
 
 void wifiWindow(void) {
     @autoreleasepool {
