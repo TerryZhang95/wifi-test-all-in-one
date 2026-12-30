@@ -10,6 +10,9 @@ import { defaults, directions } from './settings.js'
 import { medians } from './measure.js'
 import { AppHeader } from './header.jsx'
 import './quick.css'
+import { installWebViewSupport } from './webview.js'
+
+if (import.meta.env.VITE_ANDROID_WEBVIEW === '1') installWebViewSupport(window)
 
 function labels() {
   return { download: directions.download, upload: directions.upload, latency: t('Latency', '延迟'), jitter: t('Jitter', '抖动') }

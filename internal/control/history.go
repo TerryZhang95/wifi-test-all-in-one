@@ -138,7 +138,7 @@ func publishRecord(root *os.Root, s snapshot) error {
 	if len(data) > maxRecord {
 		return fs.ErrInvalid
 	}
-	// Publish the complete file in one operation without overwriting an existing name.
+	// Finish writing and syncing the data before publishing the result.
 	tmp := ".save-" + rand.Text()
 	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
@@ -155,7 +155,27 @@ func publishRecord(root *os.Root, s snapshot) error {
 	if closeErr != nil {
 		return closeErr
 	}
+	if runtime.GOOS == "android" {
+		return publishAndroidRecord(root, tmp, s.FileName)
+	}
 	return root.Link(tmp, s.FileName)
+}
+
+// Android denies hard links in app storage. Reserve the name exclusively,
+// then replace only our own empty file in the private Results directory.
+// History reads and deletion share the writer's lock.
+func publishAndroidRecord(root *os.Root, tmp, name string) error {
+	reservation, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	if err = reservation.Close(); err == nil {
+		err = root.Rename(tmp, name)
+	}
+	if err != nil {
+		_ = root.Remove(name)
+	}
+	return err
 }
 
 func readRecord(root *os.Root, name string) (snapshot, error) {

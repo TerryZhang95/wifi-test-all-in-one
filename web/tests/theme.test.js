@@ -50,3 +50,13 @@ test('both sizes of the local mark use the same two brand colors', () => {
     assert.deepEqual(colors, new Set([dark.signal, dark['on-signal']]))
   }
 })
+
+test('the native layout has a narrow-screen fallback independent of container queries', () => {
+  const css = read('native.css')
+  const fallback = css.split('@supports not (container-type: inline-size) {')[1]
+  assert.ok(fallback, 'keep the viewport fallback scoped to older WebViews')
+  assert.doesNotMatch(fallback, /@container|:(?:has|is|where)\(|\b(?:clamp|min|max)\(|\d+cq\w+/)
+  assert.match(fallback, /@media screen and \(max-width:[^)]+\)\s*\{\s*\.native \.workspace\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/)
+  assert.match(fallback, /\.native \.udp-target label\s*\{[^}]*grid-column:\s*1 \/ -1/)
+  assert.match(fallback, /\.native \.record-actions, \.native \.record-exports\s*\{[^}]*grid-column:\s*1 \/ -1/)
+})

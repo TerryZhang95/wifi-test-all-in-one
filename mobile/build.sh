@@ -40,6 +40,7 @@ work=$(mktemp -d /tmp/wifitest.XXXXXXXX)
 trap 'rm -rf "$work"' EXIT
 mobile/engine/build.sh "$target" "$work"
 npm --prefix web ci
+if [[ $platform == android ]]; then export VITE_ANDROID_WEBVIEW=1; fi
 npm --prefix web run build
 version=$(node -p 'require("./packaging/iperf3.json").version')
 app=$platform

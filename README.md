@@ -20,8 +20,8 @@ Measure throughput on your local network and see how it changes with Wi-Fi signa
 | Target | Available for testing | Remaining verification |
 | --- | --- | --- |
 | [Windows 10/11 x64](docs/windows.md) | Build an unsigned per-user installer with native client, server and browser quick test | [Windows installation and runtime](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/9) |
-| [iPhone and iPad, iOS 16+](docs/ios.md) | Xcode project for a foreground TCP/UDP client | [SDK build, simulator and signed device](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/45) |
-| [Android 9+](docs/android.md) | Gradle project for an arm64 or x86_64 foreground TCP/UDP client | [NDK build, APK and device tests](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/47) |
+| [iPhone and iPad, iOS 16+](docs/ios.md) | Build an arm64 simulator app or a device app with Xcode | [Simulator and signed device tests](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/45) |
+| [Android 9+](docs/android.md) | Build a debug APK for arm64-v8a or x86_64 | [Physical device and x86_64 runtime tests](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/47) |
 
 For a phone test, start an iPerf3 server on a computer on the same LAN. Enter the computer’s IPv4 address and port on the phone. Keep the app in the foreground. The mobile apps use native iPerf3 for traffic and the shared dashboard for controls, history and export. See the [platform plan and acceptance checklist](docs/platform-plan.md).
 

@@ -424,3 +424,34 @@ func BenchmarkHistoryPage(b *testing.B) {
 		})
 	}
 }
+
+func TestAndroidHistoryPublication(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	name := "WiFi-Test-20261231-235959.json"
+	if err := publishAndroidRecord(root, ".missing", name); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("missing source: %v", err)
+	}
+	if _, err := root.Lstat(name); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("reservation survived failed rename: %v", err)
+	}
+	for _, item := range []struct{ temp, data string }{{".first", "original"}, {".second", "other"}} {
+		if err := root.WriteFile(item.temp, []byte(item.data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := publishAndroidRecord(root, ".first", name); err != nil {
+		t.Fatal(err)
+	}
+	if err := publishAndroidRecord(root, ".second", name); !errors.Is(err, fs.ErrExist) {
+		t.Fatalf("expected collision, got %v", err)
+	}
+	for file, want := range map[string]string{name: "original", ".second": "other"} {
+		if data, err := root.ReadFile(file); err != nil || string(data) != want {
+			t.Fatalf("unexpected %s contents %q: %v", file, data, err)
+		}
+	}
+}

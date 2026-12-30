@@ -8,10 +8,16 @@ function timestamp(value) {
   const local = new Date(match[1] + 'Z')
   if (!Number.isFinite(local.valueOf()) || local.toISOString().slice(0, 19) !== match[1]) return null
   const ms = Date.parse(match[1] + match[3])
-  return Number.isFinite(ms) ? BigInt(ms) * 1000000n + BigInt((match[2] ?? '').padEnd(9, '0')) : null
+  if (!Number.isFinite(ms)) return null
+  // A fixed-width UTC key preserves nanosecond ordering even in WebViews
+  // without BigInt. Subtract whole seconds before adding fractional time.
+  return new Date(ms).toISOString().slice(0, -5) + (match[2] ?? '').padEnd(9, '0')
 }
 
-const elapsed = (at, origin) => Number(at - origin) / 1e9
+function elapsed(at, origin) {
+  const whole = Date.parse(at.slice(0, -9) + 'Z') - Date.parse(origin.slice(0, -9) + 'Z')
+  return (whole * 1e6 + Number(at.slice(-9)) - Number(origin.slice(-9))) / 1e9
+}
 const byTime = (a, b) => a.at === b.at ? 0 : a.at == null || (b.at != null && a.at > b.at) ? 1 : -1
 const validTime = row => row.at != null && row.until != null && row.at < row.until
 const direction = d => d === 'upload' || d === 'download'

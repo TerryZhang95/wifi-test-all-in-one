@@ -255,7 +255,8 @@ func (c *roleTask) finish(s iperf.Snapshot) {
 		Run: s.Run, Direction: s.Direction, Phase: s.Phase,
 	})
 	c.current.WiFiReport = summarizeWiFi(c.current.WiFiSamples)
-	c.current.SavedAt = time.Now()
+	c.current.StartedAt = recordTime(c.current.StartedAt)
+	c.current.SavedAt = recordTime(time.Now())
 	result := c.enrich(s)
 	if err := c.owner.history.save(&result); err != nil {
 		c.current.SaveError = "Result not saved. Check available space and folder permissions, then export a copy."

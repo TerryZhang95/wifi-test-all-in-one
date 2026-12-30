@@ -20,8 +20,8 @@
 | 平台 | 当前交付 | 剩余验证 |
 | --- | --- | --- |
 | [Windows 10/11 x64](docs/windows.md) | 可构建未签名的当前用户安装包，支持原生客户端、服务端和浏览器快测 | [安装、运行与卸载](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/9) |
-| [iPhone 和 iPad，iOS 16+](docs/ios.md) | Xcode 工程，支持前台 TCP 和 UDP 客户端 | [SDK 构建、模拟器与签名真机](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/45) |
-| [Android 9+](docs/android.md) | Gradle 工程，支持 arm64 或 x86_64 前台 TCP 和 UDP 客户端 | [NDK 编译、APK 与设备测试](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/47) |
+| [iPhone 和 iPad，iOS 16+](docs/ios.md) | 可用 Xcode 构建 arm64 模拟器版和真机版 | [模拟器与签名真机测试](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/45) |
+| [Android 9+](docs/android.md) | 可构建 arm64-v8a 或 x86_64 调试 APK | [真机与 x86_64 运行验证](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/47) |
 
 使用手机测速时，先在同一局域网的电脑上启动 iPerf3 服务端，再在手机上输入电脑的 IPv4 地址和端口。测速期间请保持应用在前台。手机使用原生 iPerf3 传输数据，共享界面负责控制、历史和导出。详见[跨平台开发和验收计划](docs/platform-plan.md)。
 
