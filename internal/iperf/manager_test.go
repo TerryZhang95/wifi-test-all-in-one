@@ -183,3 +183,39 @@ func TestConcurrentAccess(t *testing.T) {
 		t.Fatal(m.Snapshot())
 	}
 }
+
+func TestProfileSettings(t *testing.T) {
+	s := clientSpec(5201)
+	if s.ValidProfile() {
+		t.Fatal("profile requires an explicit protocol")
+	}
+	s.Protocol = "tcp"
+	if !s.ValidProfile() {
+		t.Fatal("valid TCP profile rejected")
+	}
+	s.Address = ""
+	if !s.ValidProfile() || s.valid() {
+		t.Fatal("an empty address is only valid in a profile")
+	}
+	for _, addr := range []string{"localhost", "0.0.0.0", "224.0.0.1", "::1", "123.456.789.0"} {
+		s.Address = addr
+		if s.ValidProfile() {
+			t.Fatalf("invalid target %q accepted", addr)
+		}
+	}
+	s.Address = "127.0.0.1"
+	s.Protocol, s.Streams, s.Bitrate = "udp", 1, 100
+	if !s.ValidProfile() {
+		t.Fatal("valid UDP profile rejected")
+	}
+	for _, edit := range []func(*Spec){
+		func(s *Spec) { s.Role = "server" }, func(s *Spec) { s.Port = 80 }, func(s *Spec) { s.Protocol = "sctp" },
+		func(s *Spec) { s.Bitrate = 0 }, func(s *Spec) { s.Streams = 3 }, func(s *Spec) { s.Runs = 2 },
+	} {
+		bad := s
+		edit(&bad)
+		if bad.ValidProfile() {
+			t.Fatal(bad)
+		}
+	}
+}

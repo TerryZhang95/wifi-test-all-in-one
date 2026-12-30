@@ -129,7 +129,6 @@ function Plot({ data, run, count, paired, children }) {
       min="0" max={steps.length - 1} value={Math.max(0, steps.indexOf(time))} aria-valuetext={reading || 'First sample'}
       onFocus={() => setTime(steps[0])} onBlur={() => setTime(null)}
       onInput={e => setTime(steps[Number(e.target.value)])} />}
-    <figcaption>{reading || (paired ? 'Download runs first, then upload. Both curves start at 0 s.'
-      : 'Measured time · Warm-up and pauses excluded')}</figcaption>
+    {points.length > 0 && <figcaption>{reading}</figcaption>}
   </figure>
 }

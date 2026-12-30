@@ -118,14 +118,14 @@ func TestHistoryRejectsUnsafeOrBrokenFiles(t *testing.T) {
 
 func TestPathChangeAndFailure(t *testing.T) {
 	ms := 2.5
-	c := controller{history: &history{}}
+	c := roleTask{owner: &controller{history: &history{}}}
 	c.sample(network.Info{Path: "Wi-Fi", WiFi: &network.WiFi{RSSI: -56}})
 	c.sample(network.Info{Path: "Ethernet"})
 	s := record(time.Now()).Snapshot
 	s.IdleMs = &ms
 	s.Results = []iperf.Result{{LoadedMs: &ms}}
 	view := c.enrich(s)
-	if !view.PathChanged || view.IdleMs != nil || view.Results[0].LoadedMs != nil || s.Results[0].LoadedMs == nil || len(view.WiFiSamples) != 1 {
+	if !view.PathChanged || view.IdleMs != nil || view.Results[0].LoadedMs != nil || s.Results[0].LoadedMs == nil || view.Path != "Ethernet" || len(view.WiFiSamples) == 0 || view.WiFiSamples[0].WiFi.RSSI != -56 {
 		t.Fatal(view)
 	}
 	s.Spec.Address = "127.0.0.1"

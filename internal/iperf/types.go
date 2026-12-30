@@ -1,4 +1,4 @@
-// Package iperf manages one local iPerf3 process at a time.
+// Package iperf manages one local iPerf3 process per Manager at a time.
 package iperf
 
 import "errors"

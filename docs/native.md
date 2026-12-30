@@ -1,10 +1,12 @@
 # Native iPerf3 on Apple Silicon
 
-The [Mac app](../README.md#run-a-native-test) starts one local dashboard and at most one iPerf3 process at a time. The Go host starts the bundled binary with argument arrays and tracks one client sequence or persistent server. Native test payloads flow between the iPerf3 endpoints. The page receives status and results.
+The [Mac app](../README.md#run-a-native-test) starts one local dashboard and up to one client and one server at the same time. The Go host starts the bundled binary with argument arrays and tracks each role independently. Native test payloads flow between the iPerf3 endpoints. The page receives status and results.
 
 ## Check an installed or extracted build
 
-Use a trusted [app bundle](../packaging/README.md). For a local self-test, run the bundled server from Terminal on an unused loopback port. Leave the dashboard in **Client** mode.
+Use a trusted [app bundle](../packaging/README.md). For a local self-test, choose **Server** on a trusted network. To restrict it to this Mac, select **Stop server**, choose **This Mac only (Loopback)** and click **Start server**. Switch to **Client**, click **Use** next to the listener and then **Start test**. The server remains available for another test. Stop the listener when finished.
+
+To check discovery of a separately managed server, run the bundled server from Terminal on an unused loopback port. Leave the dashboard in **Client** mode.
 
 ```sh
 app="/Applications/WiFi Test.app"
@@ -22,15 +24,18 @@ The first command uploads, the second downloads. Compare the receiver summary fo
 
 ## Control boundary
 
-The dashboard listens on IPv4 loopback, normally at `http://127.0.0.1:17865/native`. If the port is busy the app chooses an available local port. Browser preferences are separate for each port. Saved test files are shared across local dashboard sessions. The browser quick test uses a different listener with only the [HTTP transfer API](api.md). Stop one mode before starting the other.
+The dashboard listens on IPv4 loopback, normally at `http://127.0.0.1:17865/native`. If the port is busy the app chooses an available local port. Saved profiles and test files are shared across local dashboard sessions. The browser quick test uses a different listener with only the [HTTP transfer API](api.md). Stop one mode before starting the other.
 
 The bundled WiFiTest executable prints its build number with `--version` and source commit with `--revision` without opening a window. For diagnostics, launch the app executable with `--no-browser` to keep the Mac window without opening a tab automatically. Use `--native-control` to print the local URL in Terminal without opening a window. Stop the latter with Ctrl+C. A missing engine disables native tests.
 
 | Local request | Behavior |
 | --- | --- |
 | GET `/api/native/info` | Read the app and engine versions, revision, local interfaces, roles, availability and session token. |
-| GET `/api/native/status` | Get the current task ID, sequence, spec, phase, elapsed seconds, progress, peer, receiver results, self-test flag and error. |
-| POST `/api/native/start` | Submit a server or client spec and receive the starting snapshot. An active task returns 409. |
+| GET `/api/native/status?role=client` or `?role=server` | Get a role snapshot. Without a role, return the most recently started task. |
+| GET `/api/native/profiles` | List saved client profiles. |
+| POST `/api/native/save-profile` | Supply a name and client spec. Include the current ID to replace a profile. |
+| POST `/api/native/delete-profile` | Remove one profile by ID. |
+| POST `/api/native/start` | Submit a server or client spec and receive the starting snapshot. A conflicting task in the same role returns 409. |
 | POST `/api/native/cancel` | Submit the current task ID as `{"id":"…"}`. The host waits for process exit. A stale ID returns 409. |
 | GET `/api/native/network?address=…` | Preview the route to a directly connected IPv4 target. Without a target, read available radio metrics. |
 | POST `/api/native/browse` | Start or stop optional Bonjour browsing with `{"enabled":true}` or `{"enabled":false}`. |
@@ -43,7 +48,7 @@ Use the exact dashboard host. All requests after info require the session token 
 
 ## Test options and local data
 
-Clicking **Server** starts the bundled listener. Duplicate starts for the same active configuration return the same task. Switching to **Client** waits for that listener to stop. A separately started iPerf3 process is never taken over or terminated. Changing the listening address or port requires stopping the current listener first.
+Clicking **Server** starts the bundled listener. Duplicate starts for the same active configuration return the same task. Switching views keeps both roles active. A local transfer protects its own listener against cancellation until that transfer ends. Stopping the dashboard closes both managed roles. A separately started iPerf3 process is never taken over or terminated. Changing the listening address or port requires stopping the current listener first.
 
 On macOS, the host checks the local process and TCP listening socket with the system `lsof` command. Clicking **Start test** checks a local target before optional latency sampling. For another Mac the requested test uses iPerf3’s own control handshake, including for UDP. An extra TCP probe could consume a one-off server’s only connection.
 
@@ -53,7 +58,9 @@ Client requests add `direction`, `streams`, `duration`, `warmup`, `runs`, `proto
 
 Each protocol keeps its own applied settings while the page is open. The UDP form starts at 100 Mbps and the TCP form at one stream. Both default to one run, ten measured seconds per direction, one second of warm-up, and latency measurement enabled. The native chart aligns the two sequential directions at zero seconds in live and historical views.
 
-The browser polls the task snapshot and redraws its measured intervals on refresh. The host collects wireless samples during a Wi-Fi test even when the tab closes. A route change suppresses RTT comparisons. Local self-tests are marked separately. Idle and loaded RTTs are medians of replies from the same endpoint. The HTTP guest service cannot use these controls.
+**Save profile** stores up to three named client configurations in `~/Library/Application Support/WiFi Test/Profiles.json`. Each stores the selected protocol and its applied settings, port and optional address. Notes are excluded. Applying a profile with a blank address keeps the address in the form. No profile is applied automatically. Use **Save profile** or **Manage profiles** to replace or delete an existing entry.
+
+The browser polls each task snapshot and redraws its measured intervals on refresh. The host collects wireless samples during the test even when the tab closes. Raw timestamped readings live in `wifiSamples`. The optional `wifiReport` contains distinct PHY, band, channel and width values and per-metric sample counts, minima, averages and maxima for RSSI, noise, SNR and transmit rate. Missing readings are excluded. These values describe the Mac’s radio, including on loopback and Ethernet. The path is recorded separately. A route change suppresses RTT comparisons. Local self-tests are marked separately. Idle and loaded RTTs are medians of replies from the same endpoint. The HTTP guest service cannot use these controls.
 
 A terminal client task writes one schema 1 JSON file including all rounds, saved time, build, note, addresses and available statistics. History includes completed, failed and cancelled tasks. Save time appears in local time to the second. Filenames use UTC plus a task ID. Records persist across restarts and port changes. If saving fails, export a copy from the dashboard before starting another test. Old browser-only history is not automatically imported.
 

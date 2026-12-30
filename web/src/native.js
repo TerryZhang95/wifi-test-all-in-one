@@ -29,11 +29,15 @@ export function validPort(port) {
   return /^\d{4,5}$/.test(port) && Number(port) >= 1024 && Number(port) <= 65535
 }
 
-// A local test often uses a short-lived port. Do not offer that endpoint
-// as a remote server when the dashboard opens again.
-export function rememberedPeer(peer, addresses) {
-  return peer && typeof peer.address === 'string' && validAddress(peer.address) && validPort(peer.port) &&
-    !localAddress(peer.address, addresses) ? { address: peer.address, port: peer.port } : { address: '', port: 5201 }
+export function sameEndpoint(a, b) {
+  return !!a && !!b && a.address === b.address && Number(a.port) === Number(b.port)
+}
+
+// During a local transfer the client owns its cancellation. Do not let a
+// server stop interrupt it, including the gap before our first client poll.
+export function clientUsingListener(client, listener) {
+  if (!listener || client.offline || !client.current || client.pending) return true
+  return active(client.current.phase) && sameEndpoint(client.current.spec, listener)
 }
 
 export function serverRequest(host, addresses, advertise) {
@@ -99,7 +103,10 @@ export function localControl(request = fetch) {
       token = credential
       return info
     },
-    snapshot: () => send('status'),
+    snapshot: (role = 'client') => send('status?role=' + role),
+    profiles: () => send('profiles'),
+    saveProfile: profile => send('save-profile', profile),
+    deleteProfile: id => send('delete-profile', { id }),
     network: address => send('network?address=' + encodeURIComponent(address)),
     // Serialize quick off/on changes so a delayed stop cannot cancel a new search.
     browse(enabled) {
@@ -117,9 +124,9 @@ export function localControl(request = fetch) {
   }
 }
 
-// Only one status request at a time. A command supersedes an in-flight poll.
+// Each role has its own status poll, generation and pending command.
 // If a command loses its response, recover the snapshot before enabling Start.
-export function observe(engine, update, schedule = setTimeout) {
+export function observe(engine, update, schedule = setTimeout, role = 'client') {
   let info, current, timer, generation = 0, pending = true, offline = false
   let idlePolls = 0
   function publish(error = '') {
@@ -141,9 +148,9 @@ export function observe(engine, update, schedule = setTimeout) {
         info = next
         idlePolls = 0
       }
-      const next = await (command ? command() : engine.snapshot())
+      const next = await (command ? command() : engine.snapshot(role))
       if (mine !== generation) return
-      if (!next?.phase) throw new Error('Missing status')
+      if (!next?.phase || (next.spec?.role && next.spec.role !== role)) throw new Error('Missing role status')
       if (next.id !== current?.id || next.seq == null || current?.seq == null || next.seq >= current.seq) current = next
       offline = pending = false
       publish()
@@ -161,7 +168,7 @@ export function observe(engine, update, schedule = setTimeout) {
       if (!pending && (offline || !active(current.phase))) return refresh(null, true)
     },
     start(spec) {
-      if (!pending && !offline && !active(current.phase)) refresh(() => engine.start(spec))
+      if (spec.role === role && !pending && !offline && !active(current.phase)) refresh(() => engine.start(spec))
     },
     cancel() {
       if (!pending && !offline && active(current.phase)) refresh(() => engine.cancel(current.id))

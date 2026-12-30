@@ -11,9 +11,24 @@ import (
 	"time"
 )
 
-func (s Spec) valid() bool {
+func (s Spec) validAddress() bool {
 	ip, err := netip.ParseAddr(s.Address)
-	if err != nil || !ip.Is4() || ip.IsUnspecified() || ip.IsMulticast() || s.Port < 1024 || s.Port > 65535 {
+	return err == nil && ip.Is4() && !ip.IsUnspecified() && !ip.IsMulticast()
+}
+
+func (s Spec) valid() bool {
+	return s.validAddress() && s.validSettings()
+}
+
+// ValidProfile allows an empty address when saving reusable client settings.
+// Starting a test still requires a target checked against current interfaces.
+func (s Spec) ValidProfile() bool {
+	return s.Role == "client" && (s.Protocol == "tcp" || s.Protocol == "udp") &&
+		(s.Address == "" || s.validAddress()) && s.validSettings()
+}
+
+func (s Spec) validSettings() bool {
+	if s.Port < 1024 || s.Port > 65535 {
 		return false
 	}
 	if s.Role == "server" {
@@ -60,8 +75,8 @@ func (s Snapshot) ValidRecord() bool {
 
 // Manager owns its active task through process exit, including pauses between runs.
 type Manager struct {
-	path        string
-	idle, pause time.Duration
+	path  string
+	pause time.Duration
 
 	mu         sync.Mutex
 	state      Snapshot
@@ -75,9 +90,13 @@ type Manager struct {
 
 // New takes the absolute path to a trusted, bundled executable.
 func New(path string) *Manager {
-	return &Manager{path: path, idle: 10 * time.Minute, pause: 5 * time.Second,
+	return &Manager{path: path, pause: 5 * time.Second,
 		state: Snapshot{Phase: "idle", Results: []Result{}, Samples: []Sample{}}}
 }
+
+// NewIndependent shares only the trusted executable path. A server can keep
+// listening while the same dashboard starts and stops a client.
+func (m *Manager) NewIndependent() *Manager { return New(m.path) }
 
 // SetOnFinish installs a synchronous terminal observer. The callback may read
 // snapshots, but must not wait for Close. It runs before the terminal phase
@@ -218,7 +237,7 @@ func (m *Manager) run(ctx context.Context, spec Spec) string {
 		endpoint := spec.Address + ":" + strconv.Itoa(spec.Port)
 		switch localListener(ctx, spec) {
 		case noListener:
-			return "No server is listening on " + endpoint + " on this Mac. Enter the other Mac’s server address, or start a separate local iPerf3 server."
+			return "No server is listening on " + endpoint + " on this Mac. Enter the other Mac’s server address, or start a listener in Server."
 		case otherListener:
 			return "Another program is listening on " + endpoint + ". Check the iPerf3 address and port."
 		}
