@@ -3,10 +3,10 @@ import { wifiAt } from './wifi-series.js'
 export const metrics = {
   download: { name: 'Download', color: 'var(--plot-down)', unit: 'Mbps' },
   upload: { name: 'Upload', color: 'var(--plot-up)', unit: 'Mbps' },
-  rssi: { name: 'RSSI', color: 'var(--plot-rssi)', mark: 'R', unit: 'dBm' },
-  noise: { name: 'Noise', color: 'var(--plot-noise)', mark: 'N', unit: 'dBm' },
-  snr: { name: 'SNR', color: 'var(--plot-snr)', mark: 'S', unit: 'dB' },
-  txRate: { name: 'Tx Link Rate', color: 'var(--plot-tx)', mark: 'T', unit: 'Mbps' },
+  rssi: { name: 'RSSI', color: 'var(--plot-rssi)', legendPath: 'M3 13v-2m5 2V8m5 5V5m5 8V2', unit: 'dBm' },
+  noise: { name: 'Noise', color: 'var(--plot-noise)', legendPath: 'M1 8h3l2-5 3 10 3-8 3 6 2-3h4', unit: 'dBm' },
+  snr: { name: 'SNR', color: 'var(--plot-snr)', legendPath: 'M4 2h14M4 14h14M11 4v8M8 6l3-3 3 3M8 10l3 3 3-3', unit: 'dB' },
+  txRate: { name: 'Tx Link Rate', color: 'var(--plot-tx)', legendPath: 'M5 3l5 5-5 5m8-10 5 5-5 5', unit: 'Mbps' },
 }
 
 export const directions = ['download', 'upload']

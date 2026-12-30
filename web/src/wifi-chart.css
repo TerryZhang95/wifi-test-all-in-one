@@ -36,18 +36,7 @@
 .wifi-metrics button[aria-pressed=true] { box-shadow: inset 0 -2px var(--trace) }
 .wifi-metrics button[aria-pressed=false] { border-style: dashed }
 .wifi-metrics button[aria-pressed=false] :is(.line-key, .metric-mark) { color: var(--muted) }
-.metric-mark {
-  flex: none;
-  display: inline-grid;
-  place-content: center;
-  width: 1.375rem;
-  height: 1.25rem;
-  color: var(--trace);
-  border: 1px solid currentColor;
-  border-radius: var(--radius-mark);
-  font-size: .75rem;
-  font-weight: 700;
-}
+.wifi-chart .metric-mark { flex: none; width: 1.375rem; height: 1rem; color: var(--trace) }
 @media (hover: hover) and (pointer: fine) {
   .wifi-chart button { min-height: 2.25rem }
   .wifi-chart button:enabled:hover { background: var(--hover) }

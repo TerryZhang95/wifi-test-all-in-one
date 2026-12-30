@@ -108,9 +108,9 @@ function ServerFields({ host, addresses, update, advertise, setAdvertise, disabl
   </div>
 }
 
-function ServerStatus({ task, address, port, offline, stopping }) {
+function ServerStatus({ task, address, port, offline, pending, running }) {
   const [message, setMessage] = useState('')
-  const open = !offline && !stopping && ['listening', 'connected'].includes(task.phase)
+  const open = !offline && !pending && ['listening', 'connected'].includes(task.phase)
   const external = !offline && task.externalServer
   const endpoint = address + ':' + port
   async function copy() {
@@ -119,12 +119,14 @@ function ServerStatus({ task, address, port, offline, stopping }) {
       setMessage('Copied')
     } catch { setMessage('Select the address and press ⌘C.') }
   }
-  const status = offline ? 'Disconnected' : stopping ? 'Stopping server…' :
+  const status = offline ? 'Disconnected' : pending ? (running ? 'Stopping server…' : 'Starting server…') :
     task.phase === 'starting' ? 'Starting server…' : external ? 'External iPerf3 server detected' :
     ['complete', 'cancelled'].includes(task.phase) ? 'Server stopped' :
     task.phase === 'idle' ? 'Ready to listen' : phases[task.phase]
   return <section class="listener" aria-label="Listener status">
     <h2 role="status" class={open ? 'open' : ''}><Icon name="server" />{status}</h2>
+    {!offline && !pending && !external && !running && task.phase !== 'error' &&
+      <p>Choose <strong>Start server</strong> to accept connections. Switching to Client keeps the server running.</p>}
     {(open || external) && <>
       <code>{endpoint}</code>
       {open && task.peer && <p>Client · <code>{task.peer}</code></p>}
@@ -214,8 +216,6 @@ export function Native({ engine }) {
   const protection = protectedTest ? (test.offline || test.pending || !test.current
     ? 'Wait for the client status before stopping this server.'
     : 'Finish or cancel the client test before stopping this server.') : ''
-  const autoListen = !server && !listener.locked && listener.current?.phase === 'idle' &&
-    !!serverRequest(host, listener.info.addresses ?? [], advertise)
   const seenStatus = useRef(false)
 
   useEffect(() => {
@@ -284,7 +284,7 @@ export function Native({ engine }) {
     clearMessage()
     setHostModified(true)
   }
-  const startLabel = server ? (task.externalServer ? 'Check again' : 'Start server') :
+  const startLabel = server ? 'Start server' :
     task.phase === 'complete' ? 'Test again' : 'Start test'
   const fields = <ServerFields host={host} addresses={addresses} disabled={locked} invalid={invalid}
     update={values => {
@@ -299,7 +299,7 @@ export function Native({ engine }) {
     advertise={advertise} setAdvertise={value => { setNotice(''); setHostModified(true); setAdvertise(value) }} />
 
   function startServer() {
-    if (listener.locked) return
+    if (!server || listener.locked) return
     editServer()
     const request = serverRequest(host, listener.info.addresses ?? [], advertise)
     if (!request) return rejectFields({
@@ -311,16 +311,16 @@ export function Native({ engine }) {
   function stopServer() {
     if (managed && !protectedTest) listener.adapter.current.cancel()
   }
-  function showServer() {
-    if (server) return
+  function selectRole(showServer) {
+    if (server === showServer) return
     clearMessage()
-    setServer(true)
-    if (listener.current?.phase === 'idle') startServer()
+    setServer(showServer)
   }
-  function start(e) {
+  function startClient(e) {
     e.preventDefault()
-    if (locked) return
-    if (server) return startServer()
+    // A port field can implicitly submit this form on Enter. Only activation
+    // of the dedicated Start server button may open a listener.
+    if (server || locked) return
     if (!validAddress(address) || !validPort(port)) return rejectFields({
       address: !validAddress(address) && 'Enter the server’s local IPv4 address.',
       port: !validPort(port) && portError,
@@ -334,26 +334,17 @@ export function Native({ engine }) {
     {!current ? <article class="loading" role="status">{error || 'Connecting to WiFi Test…'}</article> :
       !info.available ? <article class="loading" role="alert">{info.error} Install WiFi Test for Apple Silicon and reopen the app.
         To run an HTTP quick test, choose browser mode in the Mac app.</article> : <>
-        {canHost && <div class="role-picker">
-          <div class="roles modes" role="group" aria-label="This Mac">
-            <button aria-pressed={!server} onClick={() => {
-              if (!server) return
-              clearMessage()
-              setServer(false)
-            }}>
-              Client{test.offline ? <span>Disconnected</span> : test.running && <span>Testing</span>}
-            </button>
-            <button disabled={!listener.current} aria-pressed={server}
-              aria-describedby={autoListen ? 'server-hint' : undefined} onClick={showServer}>
-              Server{listener.offline ? <span>Disconnected</span> :
-                managed && <span>{listener.current.phase === 'starting' ? 'Starting…' : 'Running'}</span>}
-            </button>
-          </div>
-          {autoListen && <p id="server-hint">Selecting Server starts listening on <code>{host.address}:{host.port}</code>.
-            {host.address.startsWith('127.') ? ' Only this Mac can connect.' : ' Use a trusted network.'}</p>}
+        {canHost && <div class="roles modes" role="group" aria-label="This Mac">
+          <button type="button" aria-pressed={!server} onClick={() => selectRole(false)}>
+            Client{test.offline ? <span>Disconnected</span> : test.running && <span>Testing</span>}
+          </button>
+          <button type="button" disabled={!listener.current} aria-pressed={server} onClick={() => selectRole(true)}>
+            Server{listener.offline ? <span>Disconnected</span> :
+              managed && <span>{listener.current.phase === 'starting' ? 'Starting…' : 'Running'}</span>}
+          </button>
         </div>}
         <article class={running ? 'workspace busy' : 'workspace'}>
-          <form ref={form} class="configuration" onSubmit={start}>
+          <form ref={form} class="configuration" onSubmit={startClient}>
             {server ? <>
               <h2>iPerf3 server</h2>
               {managed && <p id="stop-reason">{protection || 'Stop the server to change its settings.'}</p>}
@@ -424,11 +415,12 @@ export function Native({ engine }) {
             {running ? <button type="button" class="stop" aria-describedby={server && managed ? 'stop-reason' : undefined} disabled={pending || offline || (server && protectedTest)}
               onClick={server ? stopServer : () => adapter.current.cancel()}>
               <Icon name="cancel" />{pending ? 'Stopping…' : server ? 'Stop server' : 'Cancel'}
-            </button> : <button type="submit" class="primary" disabled={locked}>
+            </button> : <button type={server ? 'button' : 'submit'} class="primary" disabled={locked}
+              onClick={server ? startServer : undefined}>
               <Icon name="play" />{pending ? (server ? 'Starting server…' : 'Checking server…') : startLabel}
             </button>}
           </form>
-          {server ? <ServerStatus stopping={running && pending} key={task.id} task={task} address={address} port={port} offline={offline} /> : <Display task={task} offline={offline} wifi={task.wifi ?? preview?.wifi} />}
+          {server ? <ServerStatus pending={pending} running={running} key={task.id} task={task} address={address} port={port} offline={offline} /> : <Display task={task} offline={offline} wifi={task.wifi ?? preview?.wifi} />}
         </article>
         {!server && current.saveError && <div class="save-error">
           <p role="alert">Unable to save this test. Export JSON before starting another test. {current.saveError}</p>

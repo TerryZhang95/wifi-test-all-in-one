@@ -6,7 +6,7 @@ if [[ $(uname -sm) != "Darwin arm64" ]]; then
   echo "Run this build on an Apple Silicon Mac in a native terminal." >&2
   exit 1
 fi
-for tool in git node npm go clang make curl shasum tar plutil lipo otool codesign pkgbuild productbuild pkgutil xmllint; do
+for tool in git node npm go clang make curl shasum tar plutil lipo otool codesign iconutil pkgbuild productbuild pkgutil xmllint; do
   command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
 done
 # Let Go enforce the minimum version in go.mod before fetching build inputs.
@@ -20,6 +20,7 @@ trap 'find "$work" -depth -delete' EXIT
 app="$work/WiFi Test.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 node packaging/licenses.mjs "$app/Contents/Resources"
+install -m 644 assets/brand/SampleGate.icns "$app/Contents/Resources/SampleGate.icns"
 prefix="WiFi-Test-$version"
 mac="$prefix-macOS-arm64.pkg"
 
@@ -63,6 +64,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleIdentifier</key><string>com.github.terryzhang95.wifitest</string>
 <key>CFBundleName</key><string>WiFi Test</string>
 <key>CFBundleExecutable</key><string>WiFiTest</string>
+<key>CFBundleIconFile</key><string>SampleGate.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>$version</string>
 <key>CFBundleShortVersionString</key><string>$version</string>

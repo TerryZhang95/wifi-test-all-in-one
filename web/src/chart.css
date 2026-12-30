@@ -16,7 +16,7 @@
   fill: var(--secondary);
   font-weight: 600;
 }
-.speed-chart > svg .no-samples, .speed-chart > svg .trace-tag {
+.speed-chart > svg .no-samples {
   paint-order: stroke;
   stroke: var(--surface);
   stroke-width: 4px;

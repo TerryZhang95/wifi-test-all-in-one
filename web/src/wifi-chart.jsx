@@ -18,9 +18,11 @@ export function DirectionMark({ direction }) {
 }
 
 function LegendItem({ metric }) {
-  const { name, mark } = metrics[metric]
+  const { name, legendPath } = metrics[metric]
   return <>
-    {mark ? <span class="metric-mark" aria-hidden="true">{mark}</span> : <DirectionMark direction={metric} />}
+    {legendPath ? <svg class="metric-mark" viewBox="0 0 22 16" aria-hidden="true">
+      <path d={legendPath} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    </svg> : <DirectionMark direction={metric} />}
     <span>{name}</span>
   </>
 }
@@ -57,27 +59,6 @@ function panel(segments, left, right, top, height, ticks) {
 function Panel({ data, segments, x, bounds }) {
   const { top, height, ticks, axes } = data
   const { left, right } = bounds
-  // Reserve the endpoints and only label radio traces where the letter fits.
-  const occupied = []
-  const traces = []
-  for (const axis of axes) {
-    if (!axis) continue
-    for (const segment of segments.filter(s => axis.keys.includes(s.metric))) {
-      const p = segment.points.at(-1)
-      const end = { x: x(p.to), y: axis.y(p.value) }
-      occupied.push(end)
-      traces.push({ segment, y: axis.y, end })
-    }
-  }
-  const tags = []
-  for (const { segment, end } of traces) {
-    const { mark } = metrics[segment.metric]
-    if (!mark || right - left < 150 || tags.some(t => t.metric === segment.metric)) continue
-    const tx = end.x - 12
-    if (tx < left + 8 || occupied.some(p => Math.abs(p.x - tx) < 11 && Math.abs(p.y - end.y) < 15)) continue
-    tags.push({ metric: segment.metric, x: tx, y: end.y, mark })
-    occupied.push({ x: tx, y: end.y })
-  }
   return <g>
     {Array.from({ length: ticks + 1 }, (_, i) => {
       const y = top + height * i / ticks
@@ -92,8 +73,10 @@ function Panel({ data, segments, x, bounds }) {
           <text key={j} x={edge} y={top + height * (1 - j / ticks) + 4}>{label}</text>)}
       </g>
     })}
-    {traces.map(({ segment, y }, i) => <Trace key={i} segment={segment} x={x} y={y} />)}
-    {tags.map(tag => <text key={tag.metric} class="trace-tag" x={tag.x} y={tag.y + 4} text-anchor="middle">{tag.mark}</text>)}
+    {axes.map((axis, side) => axis && <g key={side}>
+      {segments.filter(s => axis.keys.includes(s.metric)).map((s, i) =>
+        <Trace key={i} segment={s} x={x} y={axis.y} />)}
+    </g>)}
   </g>
 }
 

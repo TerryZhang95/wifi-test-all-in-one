@@ -64,7 +64,7 @@ func TestTimelineHistory(t *testing.T) {
 		s.WiFiSamples = append(s.WiFiSamples, item)
 	}
 	s.WiFiReport = summarizeWiFi(s.WiFiSamples)
-	if err := h.save(s); err != nil {
+	if err := h.save(&s); err != nil {
 		t.Fatal(err)
 	}
 	fi, err := os.Stat(filepath.Join(h.dir, s.FileName))
