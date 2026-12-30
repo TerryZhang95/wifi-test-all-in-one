@@ -29,6 +29,13 @@ export CGO_LDFLAGS="-mmacosx-version-min=12.0"
 CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -tags desktop -trimpath -ldflags="-s -w" \
   -o "$app/Contents/MacOS/WiFiTest" .
 
+# A linked worktree can lack Go VCS stamps. Check what this fresh build reports.
+launcher="$app/Contents/MacOS/WiFiTest"
+if [[ "$("$launcher" --version)" != "$version" || "$("$launcher" --revision)" != "$revision" ]]; then
+  echo "Launcher identity does not match this checkout. Rebuild in a separate checkout." >&2
+  exit 1
+fi
+
 # Use ESnet's release tarball. Verify it before extracting or running configure.
 pin() { plutil -extract "$1" raw -o - packaging/iperf3.json; }
 engine_version=$(pin version)

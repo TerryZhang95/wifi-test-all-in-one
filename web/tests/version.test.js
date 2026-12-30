@@ -58,7 +58,9 @@ test('reject an outdated compiler, wrong revision or dirty packaged launcher', (
   checkGoBuild(info, version, revision)
   assert.throws(() => checkGoBuild({ ...info, GoVersion: 'go1.26.2' }, version, revision), /toolchain/)
   assert.throws(() => checkGoBuild(info, version, 'b'.repeat(40)), /launcher revision/)
-  assert.throws(() => checkGoBuild({ ...info, Settings: [] }, version, revision), /launcher revision/)
+  checkGoBuild({ ...info, Settings: [] }, version, revision)
+  const partial = { ...info, Settings: [{ Key: 'vcs', Value: 'git' }] }
+  assert.throws(() => checkGoBuild(partial, version, revision), /launcher revision/)
   info.Settings[1].Value = 'true'
   assert.throws(() => checkGoBuild(info, version, revision), /modified checkout/)
 })

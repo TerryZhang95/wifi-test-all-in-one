@@ -17,6 +17,8 @@ function expect(field, actual, expected) {
 export function checkGoBuild(info, version, revision) {
   expect('Go toolchain', info.GoVersion, version)
   const settings = new Map(info.Settings.map(({ Key, Value }) => [Key, Value]))
+  // Go can omit all VCS fields in a linked worktree. The build also checks the launcher's own identity.
+  if (!settings.has('vcs') && !settings.has('vcs.revision') && !settings.has('vcs.modified')) return
   expect('launcher revision', settings.get('vcs.revision'), revision)
   expect('modified checkout', settings.get('vcs.modified'), 'false')
 }
