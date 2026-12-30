@@ -9,6 +9,8 @@ fi
 for tool in git node npm go clang make curl shasum tar plutil lipo otool codesign pkgbuild productbuild pkgutil xmllint; do
   command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
 done
+# Let Go enforce the minimum version in go.mod before fetching build inputs.
+go list -m >/dev/null
 npm ci --prefix web --no-audit --no-fund
 npm run build --prefix web
 version=$(node tools/version.mjs --check)
@@ -17,6 +19,7 @@ work=$(mktemp -d)
 trap 'find "$work" -depth -delete' EXIT
 app="$work/WiFi Test.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+node packaging/licenses.mjs "$app/Contents/Resources"
 prefix="WiFi-Test-$version"
 mac="$prefix-macOS-arm64.pkg"
 
@@ -25,6 +28,13 @@ export CGO_CFLAGS="-O2 -g -mmacosx-version-min=12.0"
 export CGO_LDFLAGS="-mmacosx-version-min=12.0"
 CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -tags desktop -trimpath -ldflags="-s -w" \
   -o "$app/Contents/MacOS/WiFiTest" .
+
+# A linked worktree can lack Go VCS stamps. Check what this fresh build reports.
+launcher="$app/Contents/MacOS/WiFiTest"
+if [[ "$("$launcher" --version)" != "$version" || "$("$launcher" --revision)" != "$revision" ]]; then
+  echo "Launcher identity does not match this checkout. Rebuild in a separate checkout." >&2
+  exit 1
+fi
 
 # Use ESnet's release tarball. Verify it before extracting or running configure.
 pin() { plutil -extract "$1" raw -o - packaging/iperf3.json; }

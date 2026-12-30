@@ -1,6 +1,6 @@
 # Loopback upload probe
 
-Compare a browser with a serial HTTP/1.1 client against the same Go upload handler. Run from the repository root with Go 1.25 or later. For browser trials, follow the [frontend build steps](../../README.md#build-from-source) or point `-dir` at a trusted directory containing the built page.
+Compare a browser with a serial HTTP/1.1 client against the same Go upload handler. Run from the repository root with Go 1.26.12 or later. For browser trials, follow the [frontend build steps](../../README.md#build-from-source) or point `-dir` at a trusted directory containing the built page.
 
 ```sh
 go build -o bin/uploadprobe ./tools/uploadprobe

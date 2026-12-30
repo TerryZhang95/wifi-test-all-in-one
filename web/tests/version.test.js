@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { checkGoBuild } from '../../packaging/inspect.mjs'
+import { licenseFiles } from '../../packaging/licenses.mjs'
 import { checkPackage, identify, recordInstallers } from '../../tools/version.mjs'
 
 test('first-parent numbering, separate branch identities and package checks', t => {
@@ -47,6 +49,35 @@ test('first-parent numbering, separate branch identities and package checks', t 
   assert.throws(() => checkPackage(current(), current()), /clean Git/)
 })
 
+test('reject an outdated compiler, wrong revision or dirty packaged launcher', () => {
+  const version = 'go1.26.12'
+  const revision = 'a'.repeat(40)
+  const info = { GoVersion: version, Settings: [
+    { Key: 'vcs.revision', Value: revision }, { Key: 'vcs.modified', Value: 'false' },
+  ] }
+  checkGoBuild(info, version, revision)
+  assert.throws(() => checkGoBuild({ ...info, GoVersion: 'go1.26.2' }, version, revision), /toolchain/)
+  assert.throws(() => checkGoBuild(info, version, 'b'.repeat(40)), /launcher revision/)
+  checkGoBuild({ ...info, Settings: [] }, version, revision)
+  const partial = { ...info, Settings: [{ Key: 'vcs', Value: 'git' }] }
+  assert.throws(() => checkGoBuild(partial, version, revision), /launcher revision/)
+  info.Settings[1].Value = 'true'
+  assert.throws(() => checkGoBuild(info, version, revision), /modified checkout/)
+})
+
+test('use the selected Go license and support the Homebrew libexec layout', t => {
+  const root = mkdtempSync(join(tmpdir(), 'wifi-go-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const libexec = join(root, 'libexec')
+  mkdirSync(libexec)
+  const license = dir => licenseFiles(dir)['Go-LICENSE.txt']
+  writeFileSync(join(root, 'LICENSE'), 'package license')
+  assert.equal(license(root), join(root, 'LICENSE'))
+  assert.equal(license(libexec), join(root, 'LICENSE'))
+  writeFileSync(join(libexec, 'LICENSE'), 'toolchain license')
+  assert.equal(license(libexec), join(libexec, 'LICENSE'))
+})
+
 test('identical version numbers retain separate installer manifests and checksums', t => {
   const dir = mkdtempSync(join(tmpdir(), 'wifi-installers-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -59,7 +90,7 @@ test('identical version numbers retain separate installer manifests and checksum
   const inspect = (pkg, build) => {
     assert.equal(pkg, file)
     assert.equal(build.version, '0.1.2')
-    return iperf3
+    return { goVersion: 'go1.26.12', iperf3 }
   }
   const a = recordInstallers(dir, first, [file], inspect)
   writeFileSync(file, 'different')
@@ -68,7 +99,7 @@ test('identical version numbers retain separate installer manifests and checksum
   assert.equal(readFileSync(join(a, name), 'utf8'), 'abc')
   assert.equal(readFileSync(join(b, name), 'utf8'), 'different')
   const digest = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
-  assert.deepEqual(JSON.parse(readFileSync(join(a, 'build.json'))), { ...first, iperf3, sha256: { [name]: digest } })
+  assert.deepEqual(JSON.parse(readFileSync(join(a, 'build.json'))), { ...first, goVersion: 'go1.26.12', iperf3, sha256: { [name]: digest } })
   assert.equal(readFileSync(join(a, 'WiFi-Test-0.1.2-SHA256SUMS.txt'), 'utf8'), digest + '  ' + name + '\n')
 })
 

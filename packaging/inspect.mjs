@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { licenseFiles } from './licenses.mjs'
 
 const run = (tool, ...args) => execFileSync(tool, args, {
   encoding: 'utf8', env: { ...process.env, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' },
@@ -11,6 +12,15 @@ const sha256 = path => createHash('sha256').update(readFileSync(path)).digest('h
 
 function expect(field, actual, expected) {
   if (actual !== expected) throw new Error('Unexpected ' + field + ': ' + actual + ' (expected ' + expected + ')')
+}
+
+export function checkGoBuild(info, version, revision) {
+  expect('Go toolchain', info.GoVersion, version)
+  const settings = new Map(info.Settings.map(({ Key, Value }) => [Key, Value]))
+  // Go can omit all VCS fields in a linked worktree. The build also checks the launcher's own identity.
+  if (!settings.has('vcs') && !settings.has('vcs.revision') && !settings.has('vcs.modified')) return
+  expect('launcher revision', settings.get('vcs.revision'), revision)
+  expect('modified checkout', settings.get('vcs.modified'), 'false')
 }
 
 // Inspect the actual payload without installing the app or running a supplied package.
@@ -43,7 +53,13 @@ export function inspectMacPackage(file, build) {
         if (!/^\s+\/(usr\/lib|System\/Library)\//.test(line)) throw new Error('External library: ' + line)
       }
     }
-    return { ...pin, sha256: sha256(engine) }
+    const info = JSON.parse(execFileSync('go', ['version', '-m', '-json', launcher]))
+    const toolchain = JSON.parse(execFileSync('go', ['env', '-json', 'GOVERSION', 'GOROOT']))
+    checkGoBuild(info, toolchain.GOVERSION, build.revision)
+    for (const [name, source] of Object.entries(licenseFiles(toolchain.GOROOT))) {
+      expect(name, sha256(join(contents, 'Resources', name)), sha256(source))
+    }
+    return { goVersion: info.GoVersion, iperf3: { ...pin, sha256: sha256(engine) } }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
