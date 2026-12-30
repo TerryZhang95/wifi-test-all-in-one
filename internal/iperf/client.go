@@ -11,6 +11,10 @@ import (
 
 const udpPayload = 1200
 
+func offset(seconds float64) time.Duration {
+	return time.Duration(math.Round(seconds * float64(time.Second)))
+}
+
 func clientArgs(s Spec, dir string) []string {
 	args := []string{"-c", s.Address, "-p", strconv.Itoa(s.Port), "-P", strconv.Itoa(s.Streams),
 		"-O", strconv.Itoa(s.Warmup), "-t", strconv.Itoa(s.Duration), "-i", "1", "--connect-timeout", "3000"}
@@ -78,7 +82,7 @@ func (data report) result(s Spec) (Result, bool) {
 
 // Compare all streams and directions with the first source. Mixed paths
 // invalidate latency comparisons across the entire task.
-func (m *Manager) begin(data report, s Spec, dir string) (string, bool) {
+func (m *Manager) begin(data report, s Spec, dir string, at time.Time) (string, bool) {
 	if test := data.Test; test != nil {
 		expected := "TCP"
 		if s.Protocol == "udp" {
@@ -107,9 +111,9 @@ func (m *Manager) begin(data report, s Spec, dir string) (string, bool) {
 		}
 	}
 	if s.Warmup > 0 {
-		m.setPhase("warmup")
+		m.setPhaseAt("warmup", at)
 	} else {
-		m.setPhase("running")
+		m.setPhaseAt("running", at)
 	}
 	if m.state.PathChanged || len(data.Connected) == 0 {
 		return "", true
@@ -189,7 +193,7 @@ func (m *Manager) attempt(ctx context.Context, s Spec, dir string) (Result, stri
 				if started {
 					return Result{}, invalidOutput
 				}
-				source, started = m.begin(data, s, dir)
+				source, started = m.begin(data, s, dir, e.received)
 				if !started {
 					return Result{}, invalidOutput
 				}
@@ -204,14 +208,24 @@ func (m *Manager) attempt(ctx context.Context, s Spec, dir string) (Result, stri
 				m.mu.Lock()
 				beginLoad := m.state.Phase == "warmup"
 				if beginLoad {
-					m.setPhase("running")
+					// iPerf resets its interval clock after the omitted second.
+					// An engine without that event first reports a measured end.
+					origin := e.received
+					if !sum.Omitted {
+						origin = origin.Add(-offset(sum.End))
+					}
+					m.setPhaseAt("running", origin)
 				}
 				if !sum.Omitted {
 					rate := *sum.Rate / 1e6
 					m.state.Mbps = &rate
 					m.state.Seq++
 					if sum.End > sum.Start {
-						m.state.Samples = append(m.state.Samples, Sample{Run: m.state.Run, Direction: dir, Start: sum.Start, End: sum.End, Mbps: rate, Sender: sum.Sender})
+						m.state.Samples = append(m.state.Samples, Sample{
+							Run: m.state.Run, Direction: dir, Start: sum.Start, End: sum.End,
+							StartAt: m.since.Add(offset(sum.Start)), EndAt: m.since.Add(offset(sum.End)),
+							Mbps: rate, Sender: sum.Sender,
+						})
 					}
 				}
 				m.mu.Unlock()

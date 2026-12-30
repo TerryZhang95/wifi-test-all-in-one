@@ -80,6 +80,7 @@ type Manager struct {
 
 	mu         sync.Mutex
 	state      Snapshot
+	epoch      time.Time
 	since      time.Time
 	cancel     context.CancelFunc
 	done       chan struct{}
@@ -123,9 +124,24 @@ func (m *Manager) Start(spec Spec) (Snapshot, error) {
 	m.idleSource = ""
 	m.cancel, m.done = cancel, make(chan struct{})
 	m.state = Snapshot{ID: rand.Text(), Seq: m.state.Seq + 1, Spec: spec, Phase: "starting", Run: 1, Results: []Result{}, Samples: []Sample{}}
-	m.since = time.Now()
+	m.epoch = time.Now()
+	m.since = m.epoch
 	go m.execute(ctx, spec)
 	return m.state, nil
+}
+
+// PhaseClock is a lightweight, atomic view of the current sampling window.
+// Reading it neither advances the UI sequence nor copies the interval series.
+type PhaseClock struct {
+	Since                          time.Time
+	Run                            int
+	Direction, Phase, LocalAddress string
+}
+
+func (m *Manager) Clock() PhaseClock {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return PhaseClock{Since: m.since, Run: m.state.Run, Direction: m.state.Direction, Phase: m.state.Phase, LocalAddress: m.state.LocalAddress}
 }
 
 func (m *Manager) Snapshot() Snapshot {
@@ -193,9 +209,14 @@ func (m *Manager) Close() {
 }
 
 func (m *Manager) setPhase(phase string) {
+	m.setPhaseAt(phase, time.Now())
+}
+
+func (m *Manager) setPhaseAt(phase string, at time.Time) {
 	m.state.Seq++
 	m.state.Phase, m.state.Elapsed, m.state.Mbps = phase, 0, nil
-	m.since = time.Now()
+	// Project monotonic elapsed time onto one task-wide wall-clock origin.
+	m.since = m.epoch.Add(at.Sub(m.epoch))
 }
 
 func (m *Manager) execute(ctx context.Context, spec Spec) {

@@ -56,7 +56,7 @@ Server requests use `role`, `address` and `port`. Optional `advertise: true` reg
 
 Client requests add `direction`, `streams`, `duration`, `warmup`, `runs`, `protocol` (tcp or udp), `latency` and an optional `note` up to 240 characters. UDP requires an integer `bitrate` in Mbps. Older clients that omit the protocol or the latency flag use TCP or disable probes respectively. The host checks the target against current interfaces at launch. See [engine behavior and limits](../internal/iperf/README.md).
 
-Each protocol keeps its own applied settings while the page is open. The UDP form starts at 100 Mbps and the TCP form at one stream. Both default to one run, ten measured seconds per direction, one second of warm-up, and latency measurement enabled. The native chart aligns the two sequential directions at zero seconds in live and historical views.
+Each protocol keeps its own applied settings while the page is open. The UDP form starts at 100 Mbps and the TCP form at one stream. Both default to one run, ten measured seconds per direction, one second of warm-up, and latency measurement enabled. The native chart opens in Comparison mode. Switch to Timeline to see all directions and rounds in chronological order.
 
 **Save profile** stores up to three named client configurations in `~/Library/Application Support/WiFi Test/Profiles.json`. Each stores the selected protocol and its applied settings, port and optional address. Notes are excluded. Applying a profile with a blank address keeps the address in the form. No profile is applied automatically. Use **Save profile** or **Manage profiles** to replace or delete an existing entry.
 
@@ -65,3 +65,13 @@ The browser polls each task snapshot and redraws its measured intervals on refre
 A terminal client task writes one schema 1 JSON file including all rounds, saved time, build, note, addresses and available statistics. History includes completed, failed and cancelled tasks. Save time appears in local time to the second. Filenames use UTC plus a task ID. Records persist across restarts and port changes. If saving fails, export a copy from the dashboard before starting another test. Old browser-only history is not automatically imported.
 
 History uses the last visible record ID as the next page cursor. Bulk selection can include the current page or all pages. The browser snapshots the selected IDs and uses the existing authenticated delete request for each after one confirmation. Comparison uses a separate selection of two to four records. See the [macOS client test plan](mac-client-test-plan.md) for coverage.
+
+## Time-aligned measurements
+
+New schema 1 client snapshots set `timeline` to true. Each throughput interval in `samples` keeps iPerf3’s original relative `start` and `end` in seconds, plus `startAt` and `endAt` on the Mac’s clock. The host anchors each direction separately using local receipt of the engine start or warm-up completion event. These timestamps estimate the interval boundaries. Process scheduling and macOS radio updates limit the timing accuracy. Each `wifiSamples` entry carries its own `at`, `run`, `direction` and `phase`.
+
+**Comparison** aligns the measured seconds of one run. Only a running observation in the same run and direction with `startAt ≤ at < endAt` can be paired. The cursor uses the closest observation inside that interval. Missing readings stay blank. **Timeline** includes independent observations outside measured traffic. Older results without absolute interval timestamps keep their throughput chart and separate radio readings.
+
+In **Test history → View**, choose **Export JSON** for the entire result or **Export CSV** for raw data. CSV uses UTF-8, comma separators and RFC 3339 timestamps with a time zone. Each row contains one pairing or an unpaired measurement. Repeated `interval_id` values indicate multiple radio readings within the same throughput interval. Count that interval once when computing rate statistics. Both `interval_id` and `wifi_id` are one-based indices into the corresponding JSON arrays. Empty fields indicate unavailable data. Read `sender` to distinguish the sending side from the receiving side. The CSV excludes the note and endpoint address.
+
+See the [macOS wireless measurement test plan](mac-wifi-timeline.md) for coverage.

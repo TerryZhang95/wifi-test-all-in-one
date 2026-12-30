@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 const (
@@ -19,8 +20,9 @@ const (
 )
 
 type event struct {
-	Event string          `json:"event"`
-	Data  json.RawMessage `json:"data"`
+	received time.Time
+	Event    string          `json:"event"`
+	Data     json.RawMessage `json:"data"`
 }
 
 func (e event) message() string {
@@ -73,7 +75,7 @@ func (m *Manager) launch(parent context.Context, args ...string) (*process, erro
 		scanner.Buffer(nil, 1<<20)
 	read:
 		for scanner.Scan() {
-			var e event
+			e := event{received: time.Now()}
 			if json.Unmarshal(scanner.Bytes(), &e) != nil || len(e.Data) == 0 || e.Event == "" {
 				p.failure = invalidOutput
 				cancel()

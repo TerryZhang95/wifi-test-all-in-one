@@ -20,10 +20,10 @@ func TestWiFiReportUsesObservedFieldsAndTimes(t *testing.T) {
 	zero, high := 0, 40
 	report := summarizeWiFi([]wifiSample{
 		{At: first.Add(-time.Second)},
-		{first, &network.WiFi{PHY: "802.11ax", Band: "5 GHz", Channel: 36, Width: 80, RSSI: -57, Noise: -97, SNR: &high, TxRate: 1200.5}},
-		{last, &network.WiFi{PHY: "802.11ax", Band: "6 GHz", Channel: 5, Width: 160, RSSI: -65, TxRate: 800}},
-		{first.Add(time.Second), &network.WiFi{Band: "5 GHz", Channel: 36, Width: 80, SNR: &zero}},
-		{last.Add(time.Second), &network.WiFi{}},
+		{At: first, WiFi: &network.WiFi{PHY: "802.11ax", Band: "5 GHz", Channel: 36, Width: 80, RSSI: -57, Noise: -97, SNR: &high, TxRate: 1200.5}},
+		{At: last, WiFi: &network.WiFi{PHY: "802.11ax", Band: "6 GHz", Channel: 5, Width: 160, RSSI: -65, TxRate: 800}},
+		{At: first.Add(time.Second), WiFi: &network.WiFi{Band: "5 GHz", Channel: 36, Width: 80, SNR: &zero}},
+		{At: last.Add(time.Second), WiFi: &network.WiFi{}},
 	})
 	if report == nil || report.SampleCount != 3 || report.FirstAt != first || report.LastAt != last ||
 		!slices.Equal(report.PHY, []string{"802.11ax"}) || !slices.Equal(report.Band, []string{"5 GHz", "6 GHz"}) ||
@@ -51,7 +51,7 @@ func TestWiFiReportRoundTripAndLegacyHistory(t *testing.T) {
 		h := &history{dir: t.TempDir()}
 		s := record(at)
 		s.SelfTest, s.Path = true, "Local Self-Test"
-		s.WiFiSamples = []wifiSample{{at, &network.WiFi{RSSI: -49, Channel: 36}}}
+		s.WiFiSamples = []wifiSample{{At: at, WiFi: &network.WiFi{RSSI: -49, Channel: 36}}}
 		expected := summarizeWiFi(s.WiFiSamples)
 		if !legacy {
 			s.WiFiReport = expected

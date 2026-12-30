@@ -1,7 +1,10 @@
 // Package iperf manages one local iPerf3 process per Manager at a time.
 package iperf
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
 
 var (
 	ErrBusy     = errors.New("iperf manager busy or closed")
@@ -45,14 +48,17 @@ type Snapshot struct {
 	IdleReplies    int      `json:"idleReplies,omitempty"`
 }
 
-// Sample times come from the engine and reset for each measured direction.
+// Start and End reset for each measured direction. The absolute times use
+// the same phase origin as the local radio sampler. Older files omit them.
 type Sample struct {
-	Run       int     `json:"run"`
-	Direction string  `json:"direction"`
-	Start     float64 `json:"start"`
-	End       float64 `json:"end"`
-	Mbps      float64 `json:"mbps"`
-	Sender    bool    `json:"sender"`
+	Run       int       `json:"run"`
+	Direction string    `json:"direction"`
+	Start     float64   `json:"start"`
+	End       float64   `json:"end"`
+	StartAt   time.Time `json:"startAt,omitzero"`
+	EndAt     time.Time `json:"endAt,omitzero"`
+	Mbps      float64   `json:"mbps"`
+	Sender    bool      `json:"sender"`
 }
 
 type Result struct {
