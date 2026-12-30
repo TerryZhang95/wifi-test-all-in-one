@@ -59,10 +59,10 @@ export const pathLabel = text => isChinese() ? paths.get(text) ?? text : text
 
 const messages = new Map([
   ['A local test is using this server. Stop the client test first.', '本机测试正在使用该服务，请先停止客户端测试。'],
-  ['Allow local network access in System Settings to use Bonjour.', '请在系统设置中允许访问本地网络，以使用 Bonjour。'],
+  ['Allow local network access in System Settings to use Bonjour.', '请在系统设置中允许访问本地网络。'],
   ['An external iPerf3 server is already listening here. WiFi Test will not stop it.', '已有外部 iPerf3 服务在此监听，WiFi Test 不会停止该服务。'],
-  ['Bonjour is unavailable on this build. Enter an address manually.', '当前版本不支持 Bonjour，请手动输入地址。'],
-  ['Bonjour is unavailable. Check local network access or enter an address manually.', 'Bonjour 不可用，请检查本地网络权限或手动输入地址。'],
+  ['Bonjour is unavailable on this build. Enter an address manually.', '当前版本不支持自动发现。'],
+  ['Bonjour is unavailable. Check local network access or enter an address manually.', '自动发现暂不可用，请检查本地网络权限。'],
   ['Cannot access saved profiles on this Mac.', '无法访问本机保存的配置。'],
   ['Cannot listen on this address. Check the network interface and port.', '无法监听此地址，请检查网络接口和端口。'],
   ['Cannot reach the iPerf3 server. Check the address and network.', '无法连接到 iPerf3 服务端，请检查地址和网络。'],
