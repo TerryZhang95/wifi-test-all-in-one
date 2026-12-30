@@ -23,8 +23,7 @@ func sampleProfile(name string) profile {
 }
 
 func TestProfilesAPI(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("APPDATA", t.TempDir())
+	isolateHistory(t)
 	const host = "127.0.0.1:16890"
 	const origin = "http://" + host
 	engine := iperf.New("/no-engine")
@@ -115,8 +114,7 @@ func TestProfilesAPI(t *testing.T) {
 }
 
 func TestProfilesConcurrentLimitAndCorruptData(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("APPDATA", t.TempDir())
+	isolateHistory(t)
 	h := newHistory()
 	var wg sync.WaitGroup
 	for i := range 8 {

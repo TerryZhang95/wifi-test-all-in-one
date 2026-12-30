@@ -35,7 +35,17 @@ type recordRef struct {
 
 func newHistory() *history {
 	h := &history{action: fileAction}
-	if runtime.GOOS == "windows" {
+	if runtime.GOOS == "linux" {
+		base := os.Getenv("XDG_DATA_HOME")
+		if !filepath.IsAbs(base) {
+			home, err := os.UserHomeDir()
+			if err != nil || !filepath.IsAbs(home) {
+				return h
+			}
+			base = filepath.Join(home, ".local", "share")
+		}
+		h.dir = filepath.Join(base, "wifi-test", "Results")
+	} else if runtime.GOOS == "windows" {
 		if dir, err := os.UserConfigDir(); err == nil && filepath.IsAbs(dir) {
 			h.dir = filepath.Join(dir, "WiFi Test", "Results")
 		}
@@ -251,7 +261,7 @@ func (h *history) index(root *os.Root) (map[string]recordRef, int, error) {
 }
 
 // The index is only a hint. Reopen the selected file and verify its contents
-// before sending a record to the browser or handing a path to Finder.
+// before sending a record to the browser or handing a path to the desktop.
 func (h *history) load(root *os.Root, ref recordRef) (snapshot, error) {
 	name := ref.info.Name()
 	s, err := readRecord(root, name)

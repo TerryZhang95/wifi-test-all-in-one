@@ -1,5 +1,5 @@
 /** @jsxImportSource preact */
-import { Platform, capabilities } from './platform.js'
+import { Platform, capabilities, initialInterface, usePlatform } from './platform.js'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Icon } from './display.jsx'
 import { directions, estimate } from './settings.js'
@@ -114,6 +114,7 @@ function ServerFields({ discovery, host, addresses, update, advertise, setAdvert
 }
 
 function ServerStatus({ task, address, port, offline, pending, running }) {
+  const { linux, windows } = usePlatform()
   const [copied, setCopied] = useState(null)
   const open = !offline && !pending && ['listening', 'connected'].includes(task.phase)
   const external = !offline && task.externalServer
@@ -145,6 +146,7 @@ function ServerStatus({ task, address, port, offline, pending, running }) {
       <div class="copy-address">
         <button type="button" onClick={copy}>{t('Copy address', '复制地址')}</button>
         <span role="status">{copied !== null && (copied ? t('Copied', '已复制') :
+          linux || windows ? t('Select the address and press Ctrl+C.', '请选择地址后按 Ctrl+C 复制。') :
           t('Select the address and press ⌘C.', '请选择地址后按 ⌘C 复制。'))}</span>
       </div>
     </>}
@@ -238,7 +240,7 @@ export function Native({ engine }) {
   useEffect(() => {
     if (!listener.info || listener.running) return
     const available = listener.info.addresses ?? []
-    const first = available.find(a => !a.address.startsWith('127.')) ?? available[0]
+    const first = initialInterface(listener.info.platform, available)
     if (host.address === undefined && first) setHost({ ...host, address: first.address })
     else if (host.address && !available.some(a => a.address === host.address)) {
       setHost({ ...host, address: '' })
@@ -318,7 +320,7 @@ export function Native({ engine }) {
   function startServer() {
     if (!server || listener.locked) return
     editServer()
-    const request = serverRequest(host, listener.info.addresses ?? [], advertise)
+    const request = serverRequest(host, listener.info.addresses ?? [], discovery && advertise)
     if (!request) return rejectFields({
       address: !listener.info.addresses?.some(item => item.address === host.address) && ['Choose a network interface.', '请选择网络接口。'],
       port: !validPort(host.port) && portError,

@@ -1,4 +1,4 @@
-//go:build (!darwin || !cgo || ios) && !windows
+//go:build (!darwin || !cgo || ios) && !windows && (!linux || android)
 
 package control
 

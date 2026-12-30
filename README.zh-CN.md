@@ -2,11 +2,11 @@
 
 [English](README.md) · 简体中文
 
-在局域网内测量吞吐量，观察网速和 Wi-Fi 信号强度如何随时间变化。Mac 应用内置 iPerf3，操作面板在浏览器中打开。测速无需账号或互联网连接。
+在局域网内测量吞吐量，观察网速和 Wi-Fi 信号强度如何随时间变化。Mac 和 Linux 桌面版内置 iPerf3，操作面板在浏览器中打开。测速无需账号或互联网连接。
 
 | 测量目标 | 模式 | 所需设备 |
 | --- | --- | --- |
-| TCP 吞吐量、UDP 丢包和抖动、负载延迟 | [原生 iPerf3](#原生测速) | 一台搭载 Apple 芯片的 Mac 和同一局域网内的 iPerf3 服务端 |
+| TCP 吞吐量、UDP 丢包和抖动、负载延迟 | [原生 iPerf3](#原生测速) | 受支持的电脑或手机和同一局域网内的 iPerf3 服务端 |
 | 手机或平板的 HTTP 下载、上传、延迟和抖动 | [浏览器快测](#浏览器快测) | 一台运行 WiFi Test 的主机，访问设备只需浏览器 |
 
 > **仅在可信局域网使用。** 能访问共享端口的设备无需登录即可发起测试。请勿将端口开放到公网，用完后及时停止共享。一次测试可能传输数 GB 数据。
@@ -19,6 +19,7 @@
 
 | 平台 | 当前交付 | 剩余验证 |
 | --- | --- | --- |
+| [Linux x86-64 / ARM64](docs/linux.md) | 可构建便携包，支持原生客户端、服务端和浏览器快测 | 无线网卡实测、原生 x86-64 和更多发行版 |
 | [Windows 10/11 x64](docs/windows.md) | 可构建未签名的当前用户安装包，支持原生客户端、服务端和浏览器快测 | [安装、运行与卸载](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/9) |
 | [iPhone 和 iPad，iOS 16+](docs/ios.md) | 可用 Xcode 构建 arm64 模拟器版和真机版 | [模拟器与签名真机测试](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/45) |
 | [Android 9+](docs/android.md) | 可构建 arm64-v8a 或 x86_64 调试 APK | [真机与 x86_64 运行验证](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/47) |

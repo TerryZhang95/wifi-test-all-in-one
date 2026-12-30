@@ -20,13 +20,20 @@ import (
 	"github.com/TerryZhang95/wifi-test-all-in-one/internal/network"
 )
 
+func isolateHistory(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	for _, key := range []string{"HOME", "APPDATA", "XDG_DATA_HOME"} {
+		t.Setenv(key, dir)
+	}
+}
+
 func record(at time.Time) snapshot {
 	return snapshot{Schema: 1, SavedAt: at, Note: "书房 · \n \"test\"", Snapshot: iperf.Snapshot{ID: rand.Text(), Run: 1, Phase: "complete", Spec: iperf.Spec{Role: "client", Protocol: "udp", Address: "127.0.0.1", Port: 5201, Direction: "both", Bitrate: 10, Duration: 5, Streams: 1, Runs: 1}}}
 }
 
 func TestHistoryLifecycle(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("APPDATA", t.TempDir())
+	isolateHistory(t)
 	h := newHistory()
 	if p, err := h.list(""); err != nil || p.Records == nil || len(p.Records) != 0 {
 		t.Fatal(p, err)

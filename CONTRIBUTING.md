@@ -2,7 +2,7 @@
 
 Use the [architecture guide](docs/architecture.md) to locate the code for a change. The [browser quick test](docs/browser.md) and the [native Mac dashboard](docs/native.md) share a frontend but use different servers.
 
-For platform changes, follow the [acceptance checklist](docs/platform-plan.md) and the build instructions for [Windows](docs/windows.md), [iOS](docs/ios.md) or [Android](docs/android.md). Run [embedded engine tests](mobile/engine/README.md) on a Mac, then run `mobile/build.sh macos` and `python3 mobile/smoke.py` to check the bridge. Report target OS, architecture and which checks actually ran. Separate cross-compilation results from device measurements.
+For platform changes, follow the [acceptance checklist](docs/platform-plan.md) and the build instructions for [Linux](docs/linux.md), [Windows](docs/windows.md), [iOS](docs/ios.md) or [Android](docs/android.md). Run [embedded engine tests](mobile/engine/README.md) on a Mac, then run `mobile/build.sh macos` and `python3 mobile/smoke.py` to check the bridge. Report target OS, architecture and which checks actually ran. Separate cross-compilation results from device measurements.
 
 ## Language
 

@@ -35,7 +35,7 @@ func (m *Manager) serve(ctx context.Context, s Spec) string {
 		return launchFailed
 	}
 	defer p.stop()
-	// JSON stream mode emits no ready event. On macOS and Windows, check the child’s
+	// JSON stream mode emits no ready event. Check the child’s
 	// listening socket without opening a connection to the server.
 	startupDeadline := time.Now().Add(5 * time.Second)
 	ready := time.NewTimer(100 * time.Millisecond)
@@ -54,7 +54,12 @@ func (m *Manager) serve(ctx context.Context, s Spec) string {
 		case <-ready.C:
 			state := inspectListener(ctx, s, p.pid)
 			listening := state == iperfListener
-			if state == unknownListener {
+			// Linux matches the socket inode against this exact child PID.
+			// Its executable name can differ under an interpreter.
+			if runtime.GOOS == "linux" && p.pid > 0 && state == otherListener {
+				listening = true
+			}
+			if state == unknownListener && runtime.GOOS != "linux" {
 				// Retain socket readiness checks on hosts without lsof.
 				dialer := net.Dialer{Timeout: 100 * time.Millisecond}
 				if conn, err := dialer.DialContext(ctx, "tcp4", address); err == nil {

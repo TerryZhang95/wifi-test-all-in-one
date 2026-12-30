@@ -21,7 +21,7 @@ func init() {
 
 var helper = winapi.Library("iphlpapi.dll")
 
-func windowsListeners(ctx context.Context, pid int) ([]LocalServer, []LocalServer, error) {
+func windowsListeners(ctx context.Context, pid int, _ *Spec) ([]LocalServer, []LocalServer, error) {
 	lib := helper
 	if lib == nil {
 		return nil, nil, errors.New("IP Helper unavailable")

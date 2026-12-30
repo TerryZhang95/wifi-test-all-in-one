@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || (linux && !android)
 
 package control
 
@@ -7,7 +7,7 @@ import (
 	"syscall"
 )
 
-// Two Mac app instances may use separate dashboard ports but share profiles.
+// Two desktop instances may use separate dashboard ports but share profiles.
 func lockProfiles(dir *os.Root) (func(), error) {
 	f, err := dir.Open(".")
 	if err != nil {

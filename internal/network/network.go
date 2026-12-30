@@ -1,4 +1,4 @@
-// Package network inspects the Mac's local path and provides opt-in Bonjour
+// Package network inspects the local network path and provides opt-in Bonjour
 // discovery. An advertisement is a hint, never permission to start a test.
 package network
 
