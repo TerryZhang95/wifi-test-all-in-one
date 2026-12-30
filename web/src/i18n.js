@@ -63,7 +63,7 @@ const messages = new Map([
   ['An external iPerf3 server is already listening here. WiFi Test will not stop it.', '已有外部 iPerf3 服务在此监听，WiFi Test 不会停止该服务。'],
   ['Bonjour is unavailable on this build. Enter an address manually.', '当前版本不支持自动发现。'],
   ['Bonjour is unavailable. Check local network access or enter an address manually.', '自动发现暂不可用，请检查本地网络权限。'],
-  ['Cannot access saved profiles on this Mac.', '无法访问本机保存的配置。'],
+  ['Cannot access saved profiles on this device.', '无法访问本机保存的配置。'],
   ['Cannot listen on this address. Check the network interface and port.', '无法监听此地址，请检查网络接口和端口。'],
   ['Cannot reach the iPerf3 server. Check the address and network.', '无法连接到 iPerf3 服务端，请检查地址和网络。'],
   ['Cannot start iPerf3. Check the app installation.', '无法启动 iPerf3，请检查应用是否安装完整。'],
@@ -92,7 +92,7 @@ const messages = new Map([
   ['This role is already active. Stop it before starting another.', '该角色正在运行，请先停止当前任务。'],
   ['This session has expired. Reload the dashboard.', '会话已过期，请重新加载控制面板。'],
   ['This test is no longer active.', '测试已结束。'],
-  ['Unable to check iPerf3 on this Mac.', '无法检查本机 iPerf3 服务。'],
+  ['Unable to check iPerf3 on this device.', '无法检查本机 iPerf3 服务。'],
   ['Unknown control endpoint.', '未知的控制接口。'],
   ['Unsupported test settings. Check the address, port and options.', '不支持当前测试设置，请检查地址、端口和选项。'],
   ['Use the local dashboard opened by WiFi Test.', '请使用 WiFi Test 打开的本机控制面板。'],
@@ -123,8 +123,8 @@ export function messageText(text) {
   if (messages.has(text)) return messages.get(text)
   const http = /^Server returned HTTP (\d+)\. Check the server and retry\.$/.exec(text)
   if (http) return '服务端返回 HTTP ' + http[1] + '，请检查服务端后重试。'
-  const missing = /^No server is listening on ([\d.:]+) on this Mac\./.exec(text)
-  if (missing) return '本机 ' + missing[1] + ' 没有服务在监听。请输入另一台 Mac 的服务端地址，或在“服务端”中点击“启动服务”。'
+  const missing = /^No server is listening on ([\d.:]+) on this (?:Mac|device)\./.exec(text)
+  if (missing) return '本机 ' + missing[1] + ' 没有服务在监听。请输入另一台设备的服务端地址，或在“服务端”中点击“启动服务”。'
   const occupied = /^Another program is listening on ([\d.:]+)\. Check the iPerf3 address and port\.$/.exec(text)
   if (occupied) return '其他程序正在监听 ' + occupied[1] + '，请检查 iPerf3 地址和端口。'
   // Preserve diagnostics from newer engines or browsers that we don't know.

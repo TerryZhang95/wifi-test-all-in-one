@@ -1,4 +1,4 @@
-//go:build cgo
+//go:build cgo && !ios
 
 #include <arpa/inet.h>
 #include <dispatch/dispatch.h>

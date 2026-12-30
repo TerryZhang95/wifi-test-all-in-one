@@ -1,4 +1,4 @@
-//go:build cgo
+//go:build cgo && !ios
 
 #import <CoreWLAN/CoreWLAN.h>
 #import <SystemConfiguration/SystemConfiguration.h>

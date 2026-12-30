@@ -167,7 +167,7 @@ function mount(Component) {
 if (location.pathname === '/native') {
   root.textContent = t('Opening WiFi Test…', '正在打开 WiFi Test…')
   import('./native.jsx').then(({ Native }) => mount(Native)).catch(() => {
-    root.textContent = t('Cannot open native controls. Reopen WiFi Test from the Mac app.', '无法打开控制面板，请从 Mac 应用重新打开 WiFi Test。')
+    root.textContent = t('Cannot open native controls. Reopen WiFi Test from the app.', '无法打开控制面板，请从应用重新打开 WiFi Test。')
   })
 } else {
   root.classList.add('quick')

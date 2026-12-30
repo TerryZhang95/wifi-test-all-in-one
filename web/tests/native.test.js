@@ -368,3 +368,18 @@ test('invalid targets leave applied settings untouched and host snapshots restor
   assert.equal(restored.udp.bitrate, 50)
   assert.deepEqual(applySettings(restored, { streams: 3 }).tcp, { ...defaults, streams: 3 })
 })
+
+test('the host session fragment is sent only to the private bootstrap endpoint', async () => {
+  const calls = []
+  const session = 'A'.repeat(26)
+  const engine = localControl(async (path, { headers }) => {
+    calls.push({ path, headers })
+    return Response.json({ token: 'credential', roles: ['client'], platform: 'ios' })
+  }, '#session=' + session)
+  assert.deepEqual(await engine.capabilities(), { roles: ['client'], platform: 'ios' })
+  await engine.history()
+  assert.deepEqual(calls, [
+    { path: '/api/native/info', headers: { 'X-WiFi-Session': session } },
+    { path: '/api/native/history', headers: { 'X-WiFi-Token': 'credential' } },
+  ])
+})

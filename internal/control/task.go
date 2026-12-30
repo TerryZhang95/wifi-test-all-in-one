@@ -124,7 +124,7 @@ func (c *roleTask) start(req startRequest, local []endpoint) (snapshot, error) {
 		Note: strings.TrimSpace(req.Note), Advertise: req.Advertise, StartedAt: started}
 	if req.Role == "client" {
 		c.current.SelfTest, c.current.Timeline = req.LocalTarget, true
-		c.sample(inspectNetwork(req.Address, ""), c.engine.Clock())
+		c.sample(c.owner.inspectNetwork(req.Address, ""), c.engine.Clock())
 		c.timer = time.AfterFunc(clockCheck, func() { c.tick(s.ID) })
 	} else if req.Advertise {
 		c.timer = time.AfterFunc(200*time.Millisecond, func() { c.tick(s.ID) })
@@ -160,7 +160,7 @@ func (c *roleTask) tick(id string) {
 		if sampleDue(time.Now(), c.lastCheck, clock.Since) {
 			// No manager lock is held across network I/O. Tag the reading
 			// with the phase actually observed when the lookup completes.
-			n := inspectNetwork(c.current.Spec.Address, clock.LocalAddress)
+			n := c.owner.inspectNetwork(c.current.Spec.Address, clock.LocalAddress)
 			c.sample(n, c.engine.Clock())
 		}
 		c.timer.Reset(clockCheck)
@@ -179,6 +179,13 @@ func (c *roleTask) tick(id string) {
 		}
 		c.publisher = p
 	}
+}
+
+func (c *controller) inspectNetwork(target, source string) network.Info {
+	if c.session != "" {
+		return network.Info{Path: "Unknown", PathChanged: source != "" && !isLocal(c.local(), source)}
+	}
+	return inspectNetwork(target, source)
 }
 
 func inspectNetwork(target, source string) network.Info {
@@ -244,7 +251,7 @@ func (c *roleTask) finish(s iperf.Snapshot) {
 	if s.Spec.Role != "client" {
 		return
 	}
-	c.sample(inspectNetwork(s.Spec.Address, s.LocalAddress), iperf.PhaseClock{
+	c.sample(c.owner.inspectNetwork(s.Spec.Address, s.LocalAddress), iperf.PhaseClock{
 		Run: s.Run, Direction: s.Direction, Phase: s.Phase,
 	})
 	c.current.WiFiReport = summarizeWiFi(c.current.WiFiSamples)

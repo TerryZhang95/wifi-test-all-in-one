@@ -1,4 +1,5 @@
 /** @jsxImportSource preact */
+import { Platform, capabilities } from './platform.js'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Icon } from './display.jsx'
 import { directions, estimate } from './settings.js'
@@ -22,7 +23,7 @@ function seconds(settings) {
   return estimate({ ...settings, pause: 5 }) + (settings.latency ? 5 : 0)
 }
 
-function Settings({ value, apply, close }) {
+function Settings({ value, apply, close, mobile }) {
   const dialog = useRef()
   const [draft, setDraft] = useState(value)
   const udp = draft.protocol === 'udp'
@@ -41,7 +42,7 @@ function Settings({ value, apply, close }) {
     }}>
       <div class="heading">
         <h2 id="settings-title">{draft.protocol.toUpperCase()} {t('settings', '设置')}</h2>
-        <button type="button" class="restore" onClick={() => setDraft(protocolDefaults[draft.protocol])}>{t('Restore defaults', '恢复默认设置')}</button>
+        <button type="button" class="restore" onClick={() => setDraft({ ...protocolDefaults[draft.protocol], latency: !mobile })}>{t('Restore defaults', '恢复默认设置')}</button>
       </div>
       <div class="fields">
         {udp && <>
@@ -66,10 +67,10 @@ function Settings({ value, apply, close }) {
               {choices.map(v => <option key={v} value={v}>{directions[v] ?? (['duration', 'warmup'].includes(name) ? v + t(' s', ' 秒') : v)}</option>)}
             </select>
           </label>)}
-        <label>{t('Measure latency', '测量延迟')}<input type="checkbox" checked={draft.latency}
+        {!mobile && <><label>{t('Measure latency', '测量延迟')}<input type="checkbox" checked={draft.latency}
           onChange={e => setDraft({ ...draft, latency: e.target.checked })} /></label>
         <p>{t('Ping the server before and during transfers. Adds about 5 s to the test.',
-          '在传输前和传输期间向服务端发送 ping 请求。测试时间会增加约 5 秒。')}</p>
+          '在传输前和传输期间向服务端发送 ping 请求。测试时间会增加约 5 秒。')}</p></>}
         {draft.runs > 1 && <p>{t('Includes a 5 s pause between runs. Results show the median for each direction.',
           '每轮之间暂停 5 秒，结果显示各方向的中位数。')}</p>}
       </div>
@@ -89,14 +90,14 @@ function FieldError({ id, message }) {
   return message && <p class="field-error" id={id} role="alert">{t(...message)}</p>
 }
 
-function ServerFields({ host, addresses, update, advertise, setAdvertise, disabled, invalid }) {
+function ServerFields({ discovery, host, addresses, update, advertise, setAdvertise, disabled, invalid }) {
   return <div class="bind">
     <label>{t('Network interface', '网络接口')}
       <select disabled={disabled} name="interface" aria-invalid={!!invalid.address}
         aria-describedby={invalid.address ? 'interface-error' : undefined} value={host.address || ''} onChange={e => update({ address: e.target.value })}>
         {!host.address && <option value="" disabled>{t('Choose an interface', '选择网络接口')}</option>}
         {addresses.map(a => <option key={a.address} value={a.address}>
-          {a.address} · {a.address.startsWith('127.') ? t('This Mac only (Loopback)', '仅本机（回环）') : a.name}
+          {a.address} · {a.address.startsWith('127.') ? t('This device only (Loopback)', '仅本机（回环）') : a.name}
         </option>)}
       </select>
     </label>
@@ -105,7 +106,7 @@ function ServerFields({ host, addresses, update, advertise, setAdvertise, disabl
       aria-invalid={!!invalid.port} aria-describedby={invalid.port ? 'server-port-error' : undefined}
       onInput={e => update({ port: e.target.value })} /></label>
     <FieldError id="server-port-error" message={invalid.port} />
-    {host.address && !host.address.startsWith('127.') && <label class="check">
+    {discovery && host.address && !host.address.startsWith('127.') && <label class="check">
       <input type="checkbox" checked={advertise} disabled={disabled}
         onChange={e => setAdvertise(e.target.checked)} />{t('Advertise with Bonjour', '通过 Bonjour 发布服务')}
     </label>}
@@ -176,7 +177,7 @@ function ManagedServer({ listener, choose, stop, protection, disabled }) {
   const { address, port } = listener.current.spec
   const endpoint = address + ':' + port
   const open = !listener.offline && !listener.pending && listener.current.phase !== 'starting'
-  return <section class="managed-server" aria-label={t('Server on this Mac', '本机')}>
+  return <section class="managed-server" aria-label={t('Server on this device', '本机')}>
     <div>
       <b role="status" class={open ? 'open' : ''}>
         {listener.offline ? t('Server disconnected', '服务端连接已断开') :
@@ -208,7 +209,8 @@ export function Native({ engine }) {
   const [host, setHost] = useState({ port: 5201 })
   const [protocol, setProtocol] = useState('tcp')
   const [preferences, setPreferences] = useState(protocolDefaults)
-  const settings = preferences[protocol]
+  const { mobile, discovery } = capabilities(info?.platform)
+  const settings = mobile ? { ...preferences[protocol], latency: false } : preferences[protocol]
   const [editing, setEditing] = useState(false)
   const [note, setNote] = useState('')
   const [advertise, setAdvertise] = useState(false)
@@ -223,7 +225,7 @@ export function Native({ engine }) {
   const { address = '', port } = server ? host : client
   const task = current?.id && (running || !(server ? hostModified : modified)) && !(pending && !running)
     ? current : { phase: 'idle', spec: settings }
-  const preview = useNetwork(transport, address, !!info?.available && !server && !offline && task.phase === 'idle')
+  const preview = useNetwork(transport, address, !mobile && !!info?.available && !server && !offline && task.phase === 'idle')
   const self = task.spec.role === 'client' ? selfTest(task, addresses) : validAddress(address) && localAddress(address, addresses, server)
   const path = self ? 'Local Self-Test' : task.path || (validAddress(address) && preview?.path)
   const managed = listener.running ? listener.current.spec : null
@@ -301,7 +303,7 @@ export function Native({ engine }) {
   }
   const startLabel = server ? t('Start server', '启动服务') :
     task.phase === 'complete' ? t('Test again', '重新测试') : t('Start test', '开始测试')
-  const fields = <ServerFields host={host} addresses={addresses} disabled={locked} invalid={invalid}
+  const fields = <ServerFields discovery={discovery} host={host} addresses={addresses} disabled={locked} invalid={invalid}
     update={values => {
       editServer()
       const next = { ...host, ...values }
@@ -345,13 +347,13 @@ export function Native({ engine }) {
   }
 
   const destination = address ? <code>{address}:{port}</code> : t('Server', '')
-  return <div class="native">
+  return <Platform.Provider value={info?.platform ?? 'darwin'}><div class="native">
     <AppHeader><span class="engine-version">iPerf3{info?.engineVersion && ' ' + info.engineVersion}</span></AppHeader>
     {!current ? <article class="loading" role="status">{error ? messageText(error) : t('Connecting to WiFi Test…', '正在连接 WiFi Test…')}</article> :
       !info.available ? <article class="loading" role="alert">{messageText(info.error)}{' '}
-        {t('Install WiFi Test for Apple Silicon and reopen the app. To run an HTTP quick test, choose browser mode in the Mac app.',
-          '请安装适用于 Apple 芯片的 WiFi Test 并重新打开应用。如需运行 HTTP 快测，请在 Mac 应用中选择浏览器模式。')}</article> : <>
-        {canHost && <div class="roles modes" role="group" aria-label={t('This Mac', '本机角色')}>
+        {t('Reinstall WiFi Test and reopen the app.',
+          '请重新安装并打开 WiFi Test。')}</article> : <>
+        {canHost && <div class="roles modes" role="group" aria-label={t('This device', '本机角色')}>
           <button type="button" aria-pressed={!server} onClick={() => selectRole(false)}>
             {t('Client', '客户端')}{test.offline ? <span>{t('Disconnected', '连接已断开')}</span> : test.running && <span>{t('Testing', '测试中')}</span>}
           </button>
@@ -400,9 +402,9 @@ export function Native({ engine }) {
               {managed && <ManagedServer listener={listener} choose={update} disabled={locked}
                 protection={protection} stop={stopServer} />}
               {listener.error && <p role="alert">{messageText(listener.error)}</p>}
-              {!locked && transport.localServers && <LocalServers key={managed ? listener.current.id : 'external'}
+              {!mobile && !locked && transport.localServers && <LocalServers key={managed ? listener.current.id : 'external'}
                 engine={transport} choose={update} managed={managed} />}
-              {!locked && transport.browse && <Discovery engine={transport} choose={update} />}
+              {discovery && !locked && transport.browse && <Discovery engine={transport} choose={update} />}
               {transport.profiles && <Profiles engine={transport} settings={settings} client={client} disabled={locked}
                 apply={({ settings, client }) => {
                   change()
@@ -414,7 +416,7 @@ export function Native({ engine }) {
               <label>{t('Note (optional)', '备注（可选）')}<input disabled={locked} placeholder={t('Add a test note', '添加测试备注')} maxLength="240"
                 value={note} onInput={e => { change(); setNote(e.target.value) }} /></label>
               <div class="route">
-                <b>{path ? pathLabel(path) : t('This Mac', '本机')}</b>
+                <b>{!mobile && path ? pathLabel(path) : t('This device', '本机')}</b>
                 {destination && <>
                   <span aria-hidden="true">→</span>
                   {destination}
@@ -422,11 +424,13 @@ export function Native({ engine }) {
               </div>
             </>}
             {task.discoveryError && <p role="alert">{messageText(task.discoveryError)}</p>}
-            {(self || (server && address && !task.externalServer)) && <p class="warning">
+            {mobile && !addresses.length && <p class="warning">{t('Connect to a local network to start a test.', '请连接局域网后再开始测试。')}</p>}
+            {mobile && self && <p class="warning">{t('Enter the address of another device.', '请输入另一台设备的地址。')}</p>}
+            {!mobile && (self || (server && address && !task.externalServer)) && <p class="warning">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
                 <path d="M12 3 2 21h20L12 3ZM12 10v4m0 3v.2" />
               </svg>
-              {self ? (server ? t('Only this Mac can connect. To allow another device, select a LAN address.',
+              {self ? (server ? t('Only this device can connect. To allow another device, select a LAN address.',
                 '仅限本机连接。如需允许其他设备连接，请选择局域网地址。') :
                 t('Local test only. Traffic bypasses Wi-Fi.', '仅限本机自测，流量不经过 Wi-Fi。')) :
                 t('Use a trusted network. Other devices may connect.', '其他设备可以连接，请仅在可信网络中使用。')}
@@ -436,7 +440,7 @@ export function Native({ engine }) {
             {running ? <button type="button" class="stop" aria-describedby={server && managed ? 'stop-reason' : undefined} disabled={pending || offline || (server && protectedTest)}
               onClick={server ? stopServer : () => adapter.current.cancel()}>
               <Icon name="cancel" />{pending ? t('Stopping…', '正在停止…') : server ? t('Stop server', '停止服务') : t('Cancel', '取消')}
-            </button> : <button type={server ? 'button' : 'submit'} class="primary" disabled={locked}
+            </button> : <button type={server ? 'button' : 'submit'} class="primary" disabled={locked || (mobile && (self || !addresses.length))}
               onClick={server ? startServer : undefined}>
               <Icon name="play" />{pending ? (server ? t('Starting server…', '正在启动服务…') : t('Checking server…', '正在检查服务端…')) : startLabel}
             </button>}
@@ -450,12 +454,12 @@ export function Native({ engine }) {
         </div>}
         {!server && transport.history && <History engine={transport} refresh={running ? null : current.savedAt || current.id} />}
       </>}
-    {editing && !server && !locked && <Settings value={settings} apply={next => {
+    {editing && !server && !locked && <Settings mobile={mobile} value={settings} apply={next => {
       change()
       setPreferences(previous => applySettings(previous, next))
     }} close={() => {
       setEditing(false)
       settingsButton.current?.focus()
     }} />}
-  </div>
+  </div></Platform.Provider>
 }

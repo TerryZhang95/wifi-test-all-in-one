@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,7 +35,11 @@ type recordRef struct {
 
 func newHistory() *history {
 	h := &history{action: fileAction}
-	if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
+	if runtime.GOOS == "windows" {
+		if dir, err := os.UserConfigDir(); err == nil && filepath.IsAbs(dir) {
+			h.dir = filepath.Join(dir, "WiFi Test", "Results")
+		}
+	} else if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
 		h.dir = filepath.Join(home, "Library", "Application Support", "WiFi Test", "Results")
 	}
 	return h

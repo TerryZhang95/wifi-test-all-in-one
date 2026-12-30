@@ -1,4 +1,5 @@
 /** @jsxImportSource preact */
+import { usePlatform } from './platform.js'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { active, comparable, localTime, receiverRow, summary } from './native.js'
 import { allHistoryIDs, exportStem, historyPage, removeRecords, selectRecords } from './history.js'
@@ -75,7 +76,7 @@ function RadioSummary({ report }) {
 
 function Radio({ task, wifi, detail }) {
   const path = task.selfTest ? 'Local Self-Test' : task.path
-  const title = t('Mac Wi-Fi environment', 'Mac Wi-Fi 环境')
+  const title = t('Wi-Fi environment', 'Wi-Fi 环境')
   return <section class="radio" aria-label={title}>
     <div class="radio-heading">
       <h3>{title}</h3>
@@ -100,6 +101,9 @@ export function exportResult(record) {
 }
 
 function download(filename, content, type) {
+  if (window.WiFiTestAndroid?.exportFile) return window.WiFiTestAndroid.exportFile(filename, content)
+  const share = window.webkit?.messageHandlers?.wifiExport
+  if (share) return share.postMessage({ name: filename, content })
   const link = document.createElement('a')
   link.href = URL.createObjectURL(new Blob([content], { type }))
   link.download = filename
@@ -166,6 +170,7 @@ function PhaseMark({ phase }) {
 }
 
 export function Display({ task, offline, wifi, detail = false }) {
+  const { radio } = usePlatform()
   const { phase, run, direction, elapsed, mbps, spec } = task
   const { values, complete } = summary(task)
   const reading = complete ? values : receiverRow(task, run || 1)
@@ -211,7 +216,7 @@ export function Display({ task, offline, wifi, detail = false }) {
       <p>{t('— indicates unavailable RTT. Check whether the server allows ping.',
         '“—”表示无法获取往返延迟。请检查服务端是否允许 ping。')}</p>}
     {(detail || spec.protocol === 'udp' || spec.runs > 1) && <ResultTable task={task} />}
-    <Radio task={task} wifi={wifi} detail={detail} />
+    {(radio || wifi || task.wifiSamples?.length > 0) && <Radio task={task} wifi={wifi} detail={detail} />}
   </div>
 }
 
@@ -263,6 +268,7 @@ function Compare({ records }) {
 }
 
 function Record({ record, toggle, checked, compared, compare, limit, disabled, action }) {
+  const { mobile, windows } = usePlatform()
   const [open, setOpen] = useState(false)
   const { spec, savedAt, note, selfTest, id, fileName } = record
   const { values, complete } = summary(record)
@@ -292,9 +298,12 @@ function Record({ record, toggle, checked, compared, compare, limit, disabled, a
         <button class="advanced" aria-expanded={open} aria-controls={open ? 'detail-' + id : undefined} onClick={() => setOpen(!open)}>{open ? t('Close', '收起') : t('View', '查看')}</button>
         <button class="advanced" aria-label={t('Compare ', '对比 ') + fileName} aria-pressed={compared}
           disabled={disabled || (!compared && limit)} onClick={compare}>{compared && '✓ '}{t('Compare', '对比')}</button>
-        <button class="advanced" disabled={disabled} onClick={() => action('reveal', id)}>{t('Show in Finder', '在访达中显示')}</button>
+        {!mobile && <button class="advanced" disabled={disabled} onClick={() => action('reveal', id)}>
+          {windows ? t('Show in Explorer', '在资源管理器中显示') : t('Show in Finder', '在访达中显示')}</button>}
         <button class="advanced danger" disabled={disabled} onClick={() => {
-          if (confirm(t(`Move ${fileName} saved on ${time} to the Trash? Exported copies will be kept.`,
+          if (confirm(mobile ? t(`Permanently delete ${fileName} saved on ${time}?`, `永久删除 ${time} 保存的 ${fileName} 吗？`) :
+            windows ? t(`Move ${fileName} saved on ${time} to the Recycle Bin?`, `将 ${time} 保存的 ${fileName} 移到回收站吗？`) :
+            t(`Move ${fileName} saved on ${time} to the Trash? Exported copies will be kept.`,
             `要将 ${time} 保存的 ${fileName} 移到废纸篓吗？已导出的副本将保留。`))) action('remove', id)
         }}>{t('Delete', '删除')}</button>
       </div>
@@ -316,6 +325,7 @@ function Record({ record, toggle, checked, compared, compare, limit, disabled, a
 const emptySelection = { selected: new Set(), across: false }
 
 export function History({ engine, refresh }) {
+  const { mobile, windows } = usePlatform()
   const [{ records, next, trail, skipped }, setPage] = useState({ records: [], trail: [] })
   const [chosen, setChosen] = useState([])
   const [{ selected, across }, setSelection] = useState(emptySelection)
@@ -384,7 +394,9 @@ export function History({ engine, refresh }) {
     if (name === 'reveal') return run(() => engine.reveal(id))
     const ids = id ? new Set([id]) : new Set(selected)
     if (!ids.size) return
-    if (!id && !confirm(t(
+    if (!id && !confirm(mobile ?
+      t(`Permanently delete all ${ids.size} selected files?`, `永久删除选中的全部 ${ids.size} 个文件吗？`) :
+      windows ? t(`Move all ${ids.size} selected files to the Recycle Bin?`, `将选中的全部 ${ids.size} 个文件移到回收站吗？`) : t(
       `Move ${ids.size} selected test file${ids.size === 1 ? '' : 's'} ${across ? 'across pages' : 'on this page'} to the Trash? Exported copies will be kept.`,
       `要将${across ? '跨页' : '本页'}选中的 ${ids.size} 个测试文件移到废纸篓吗？已导出的副本将保留。`))) return
     run(async () => {
@@ -427,7 +439,9 @@ export function History({ engine, refresh }) {
           {t(`Clear comparison (${chosen.length})`, `清空对比（${chosen.length}）`)}</button>}
       </div>
     </div>}
-    {notice && <p role="status">{t(`Moved ${notice.removed} of ${notice.total} to the Trash.`,
+    {notice && <p role="status">{mobile || windows ?
+      t(`Deleted ${notice.removed} of ${notice.total} files.`, `共 ${notice.total} 个文件，已删除 ${notice.removed} 个。`) :
+      t(`Moved ${notice.removed} of ${notice.total} to the Trash.`,
       `共 ${notice.total} 个文件，已将 ${notice.removed} 个移到废纸篓。`)}</p>}
     {notice?.failed > 0 && <p role="alert">{t(`${notice.failed} failed. Check file permissions and try again.`,
       `${notice.failed} 个文件删除失败。请检查文件权限，然后重试。`)}</p>}

@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -39,9 +41,10 @@ func TestPrivateAPI(t *testing.T) {
 	const host = "127.0.0.1:17865"
 	const origin = "http://" + host
 	files := fstest.MapFS{"index.html": {Data: []byte("native page")}, "assets/ui.js": {Data: []byte("app")}}
-	m := iperf.New("/no-such-test-executable")
+	m := iperf.New(filepath.Join(t.TempDir(), "missing-iperf3"))
 	defer m.Close()
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("APPDATA", t.TempDir())
 	srv, cleanup := New(host, files, m, "3.test")
 	defer cleanup()
 	h := srv.Handler
@@ -136,6 +139,10 @@ func TestPrivateAPI(t *testing.T) {
 		r := request(api+path, "GET", "")
 		check(r, 403)
 		r.Header.Set("X-WiFi-Token", result.Token)
+		if path == "peers" && runtime.GOOS != "darwin" {
+			check(r, 404)
+			continue
+		}
 		body := check(r, 200)
 		if path == "history" {
 			var p page
@@ -148,7 +155,9 @@ func TestPrivateAPI(t *testing.T) {
 		r := request(api+path, "POST", `{"id":"../outside"}`)
 		check(r, 403)
 		r.Header.Set("X-WiFi-Token", result.Token)
-		if path == "browse" {
+		if path == "browse" && runtime.GOOS != "darwin" {
+			check(r, 404)
+		} else if path == "browse" {
 			check(r, 400)
 		} else {
 			check(r, 409)
@@ -209,6 +218,7 @@ func TestDualRoleDashboard(t *testing.T) {
 		t.Skip("set IPERF3 to the bundled binary")
 	}
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("APPDATA", t.TempDir())
 	const host = "127.0.0.1:17865"
 	const origin = "http://" + host
 	srv, cleanup := New(host, fstest.MapFS{}, iperf.New(path), "3.test")
@@ -332,6 +342,7 @@ func TestIndependentServerStop(t *testing.T) {
 		t.Skip("set IPERF3 to the bundled binary")
 	}
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("APPDATA", t.TempDir())
 	freeEndpoint := func() iperf.Spec {
 		ln, err := net.Listen("tcp4", "127.0.0.1:0")
 		if err != nil {

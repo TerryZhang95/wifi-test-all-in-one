@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -23,6 +24,7 @@ func sampleProfile(name string) profile {
 
 func TestProfilesAPI(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("APPDATA", t.TempDir())
 	const host = "127.0.0.1:16890"
 	const origin = "http://" + host
 	engine := iperf.New("/no-engine")
@@ -107,13 +109,14 @@ func TestProfilesAPI(t *testing.T) {
 		t.Fatal("profiles leaked into test history")
 	}
 	info, err := os.Stat(filepath.Join(filepath.Dir(h.dir), profilesFile))
-	if err != nil || info.Mode().Perm()&0077 != 0 {
+	if err != nil || runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
 		t.Fatal("profile permissions", err)
 	}
 }
 
 func TestProfilesConcurrentLimitAndCorruptData(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("APPDATA", t.TempDir())
 	h := newHistory()
 	var wg sync.WaitGroup
 	for i := range 8 {

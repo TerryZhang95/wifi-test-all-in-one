@@ -1,4 +1,5 @@
 /** @jsxImportSource preact */
+import { usePlatform } from './platform.js'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { format } from './display.jsx'
 import { isChinese, runLabel, t } from './i18n.js'
@@ -125,7 +126,8 @@ export function WiFiChart({ task }) {
   const { spec } = task
   const [mode, setMode] = useState('comparison')
   const [selectedRun, setRun] = useState(null)
-  const [enabled, setEnabled] = useState({ download: true, upload: true, rssi: true })
+  const showRadio = usePlatform().radio || !!task.wifiSamples?.length
+  const [enabled, setEnabled] = useState({ download: true, upload: true, rssi: showRadio })
   const [time, setTime] = useState(null)
   const [width, setWidth] = useState(450)
   const container = useRef()
@@ -141,7 +143,7 @@ export function WiFiChart({ task }) {
   useEffect(() => { setTime(null) }, [mode, run, task.id, enabled])
   const data = useMemo(() => wifiSeries(task, mode, run), [task, mode, run])
   const seconds = Math.max(1, data.seconds || spec.duration)
-  const available = [...directions.filter(d => spec.direction === 'both' || d === spec.direction), ...radio]
+  const available = [...directions.filter(d => spec.direction === 'both' || d === spec.direction), ...(showRadio ? radio : [])]
   const visible = available.filter(key => enabled[key])
   const segments = data.segments.filter(s => visible.includes(s.metric))
   const left = visible.filter(k => directions.includes(k))
