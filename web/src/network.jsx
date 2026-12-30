@@ -1,5 +1,6 @@
 /** @jsxImportSource preact */
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { messageText, t } from './i18n.js'
 import { sameEndpoint, validAddress } from './native.js'
 
 export function useNetwork(engine, address, enabled) {
@@ -54,20 +55,22 @@ export function Discovery({ engine, choose }) {
       setPeers([])
       setError('')
       setEnabled(e.target.checked)
-    }} />Find servers with Bonjour</label>
+    }} />{t('Find servers with Bonjour', '通过 Bonjour 查找服务端')}</label>
     {enabled && <>
-      {error ? <p role="alert">{error} Check Local Network access or enter the address above.</p> :
-        peers.length ? <div class="local-servers" role="group" aria-label="Nearby servers">
-          <p role="status">Nearby servers · {peers.length}</p>
+      {error ? <p role="alert">{messageText(error)} {t('Check Local Network access or enter the address above.',
+        '请检查本地网络访问权限，或在上方手动输入地址。')}</p> :
+        peers.length ? <div class="local-servers" role="group" aria-label={t('Nearby servers', '附近的服务端')}>
+          <p role="status">{t('Nearby servers', '附近的服务端')} · {peers.length}</p>
           {peers.map(({ name, address, port }) => <div key={address + ':' + port}>
             <div class="peer-name"><b>{name}</b><code>{address}:{port}</code></div>
-            <button type="button" aria-label={'Use ' + address + ':' + port} onClick={() => {
+            <button type="button" aria-label={t('Use ', '使用 ') + address + ':' + port} onClick={() => {
               choose({ address, port })
               setEnabled(false)
               toggle.current.focus()
-            }}>Use</button>
+            }}>{t('Use', '使用')}</button>
           </div>)}
-        </div> : <p role="status">Searching… Check that the other Mac is sharing, or enter its address above.</p>}
+        </div> : <p role="status">{t('Searching… Check that the other Mac is sharing, or enter its address above.',
+          '正在搜索… 请确认另一台 Mac 已通过 Bonjour 发布服务，或在上方手动输入地址。')}</p>}
     </>}
   </div>
 }
@@ -85,7 +88,7 @@ export function LocalServers({ engine, choose, managed }) {
       checking = true
       let data
       try { data = await engine.localServers() }
-      catch { data = { error: 'Could not check iPerf3 on this Mac.' } }
+      catch { data = { unavailable: true } }
       checking = false
       if (closed) return
       setResult(data)
@@ -100,22 +103,25 @@ export function LocalServers({ engine, choose, managed }) {
     }
   }, [engine, revision])
   const servers = (result?.servers ?? []).filter(server => !sameEndpoint(server, managed))
-  if (managed && !servers.length && !result?.error) return null
-  return <div class="local-servers" role="group" aria-label="External iPerf3 servers">
+  const failure = result?.unavailable ? t('Could not check iPerf3 on this Mac.', '无法检查本机的 iPerf3 服务。') :
+    result?.error && messageText(result.error)
+  if (managed && !servers.length && !failure) return null
+  return <div class="local-servers" role="group" aria-label={t('External iPerf3 servers', '其他程序启动的 iPerf3 服务')}>
     <div>
-      <p role={result?.error ? 'alert' : 'status'}>{!result ? 'Checking this Mac…' : result.error ||
-        (servers.length ? 'External iPerf3 on this Mac' : 'No local iPerf3 listener')}</p>
-      <button type="button" class="advanced" aria-label="Refresh local servers" aria-disabled={!result}
+      <p role={failure ? 'alert' : 'status'}>{!result ? t('Checking this Mac…', '正在检查本机…') : failure ||
+        (servers.length ? t('External iPerf3 on this Mac', '本机的外部 iPerf3 服务') :
+          t('No local iPerf3 listener', '本机没有正在监听的 iPerf3 服务'))}</p>
+      <button type="button" class="advanced" aria-label={t('Refresh local servers', '刷新本机服务端列表')} aria-disabled={!result}
         onClick={() => {
           if (!result) return
           setResult(undefined)
           setRevision(n => n + 1)
-        }}>Refresh</button>
+        }}>{t('Refresh', '刷新')}</button>
     </div>
     {servers.map(({ address, port }) => <div key={address + ':' + port}>
       <code>{address}:{port}</code>
-      <button type="button" class="advanced" aria-label={'Use ' + address + ':' + port}
-        onClick={() => choose({ address, port })}>Use</button>
+      <button type="button" class="advanced" aria-label={t('Use ', '使用 ') + address + ':' + port}
+        onClick={() => choose({ address, port })}>{t('Use', '使用')}</button>
     </div>)}
   </div>
 }

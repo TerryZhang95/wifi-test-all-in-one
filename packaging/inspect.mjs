@@ -42,6 +42,11 @@ export function inspectMacPackage(file, build) {
     expect('app version', readKey('CFBundleShortVersionString'), build.version)
     expect('bundle version', readKey('CFBundleVersion'), build.version)
     expect('app revision', readKey('WiFiTestCommit'), build.revision)
+    expect('Chinese localization', readKey('CFBundleLocalizations.1'), 'zh-Hans')
+    const localizedInfo = 'zh-Hans.lproj/InfoPlist.strings'
+    expect('localized network prompt', sha256(join(contents, 'Resources', localizedInfo)),
+      sha256(new URL(localizedInfo, import.meta.url)))
+    run('plutil', '-lint', join(contents, 'Resources', localizedInfo))
     expect('application icon', readKey('CFBundleIconFile'), 'SampleGate.icns')
     const icon = join(contents, 'Resources', 'SampleGate.icns')
     expect('icon digest', sha256(icon), sha256(new URL('../assets/brand/SampleGate.icns', import.meta.url)))

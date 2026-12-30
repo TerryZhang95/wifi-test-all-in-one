@@ -45,6 +45,7 @@
   overflow-wrap: anywhere;
   pointer-events: none;
 }
+.speed-chart:lang(zh) figcaption { word-break: keep-all }
 .speed-chart figcaption:empty { display: none }
 .speed-chart figcaption span { display: block }
 @container (min-width: 37rem) {

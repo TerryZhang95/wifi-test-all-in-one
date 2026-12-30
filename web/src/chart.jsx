@@ -2,13 +2,17 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { overlay, plot, ratesAt } from './chart.js'
 import { format } from './display.jsx'
+import { isChinese, runLabel, t } from './i18n.js'
 import { directions } from './settings.js'
 import './chart.css'
 import { DirectionMark, WiFiChart } from './wifi-chart.jsx'
-import { metrics, plotBounds, recordDashes, tickLabels, uploadDash } from './wifi-chart-model.js'
+import { metrics, plotBounds, recordDashes, runDescription, tickLabels, uploadDash } from './wifi-chart-model.js'
 import { canTimeline } from './wifi-series.js'
 
 const label = value => Number(value.toPrecision(4)).toString()
+
+const directionLabel = (direction, native = true) =>
+  directions[direction] + (native && direction === 'upload' ? t(' (sender)', '（发送端）') : '')
 
 const recordColor = index => `var(--series-${index + 1})`
 
@@ -17,25 +21,25 @@ export function ComparisonChart({ records }) {
   const [run, setRun] = useState(1)
   const [direction, setDirection] = useState(spec.direction === 'both' ? 'download' : spec.direction)
   const data = overlay(records, direction, run)
-  return <section class="overlay" aria-label="Compare curves">
+  return <section class="overlay" aria-label={t('Compare curves', '对比曲线')}>
     <div class="overlay-controls">
-      <label>Direction<select value={direction} onChange={e => setDirection(e.target.value)}>
+      <label>{t('Direction', '方向')}<select value={direction} onChange={e => setDirection(e.target.value)}>
         {['download', 'upload'].filter(d => d === spec.direction || spec.direction === 'both').map(d =>
-          <option key={d} value={d}>{directions[d]}{d === 'upload' && ' (sender)'}</option>)}
+          <option key={d} value={d}>{directionLabel(d)}</option>)}
       </select></label>
-      <label>Run<select value={run} onChange={e => setRun(Number(e.target.value))}>
-        {Array.from({ length: spec.runs }, (_, n) => <option key={n} value={n + 1}>{n + 1}</option>)}
+      <label>{t('Run', '轮次')}<select value={run} onChange={e => setRun(Number(e.target.value))}>
+        {Array.from({ length: spec.runs }, (_, n) => <option key={n} value={n + 1}>{isChinese() ? runLabel(n + 1) : n + 1}</option>)}
       </select></label>
     </div>
-    <div class="print-chart-key">{directions[direction]}{direction === 'upload' && ' (sender)'} · Run {run}</div>
+    <div class="print-chart-key">{directionLabel(direction)} · {runLabel(run)}</div>
     <div class="overlay-key">
       {records.map((r, index) => <span key={r.id} title={r.fileName}>
         <svg width="28" height="10" aria-hidden="true">
           <path d="M1 5h26" stroke={recordColor(index)} stroke-width="2.5" stroke-dasharray={recordDashes[index]} />
         </svg>
         <b>#{index + 1}</b>
-        <span>{index === 0 && 'Baseline · '}{r.note || r.fileName}
-          {!data.segments.some(s => s.index === index) && ' · No samples'}
+        <span>{index === 0 && t('Baseline · ', '基准 · ')}{r.note || r.fileName}
+          {!data.segments.some(s => s.index === index) && t(' · No samples', ' · 无样本')}
         </span>
       </span>)}
     </div>
@@ -60,11 +64,11 @@ function LegacySpeedChart({ spec, samples, run, native = false }) {
     <div class="chart-key">
       {['download', 'upload'].filter(dir => dir === spec.direction || spec.direction === 'both').map(dir =>
         <span key={dir} class={dir} style={{ '--trace': metrics[dir].color }}>
-          <DirectionMark direction={dir} />{directions[dir]}{native && dir === 'upload' && ' (sender)'}
+          <DirectionMark direction={dir} />{directionLabel(dir, native)}
         </span>)}
-      <span class="print-chart-key">Run {current}</span>
-      {latest > 1 && <select aria-label="Chart run" value={current} onChange={e => setSelected(Number(e.target.value))}>
-        {Array.from({ length: latest }, (_, i) => <option key={i} value={i + 1}>Run {i + 1}</option>)}
+      <span class="print-chart-key">{runLabel(current)}</span>
+      {latest > 1 && <select aria-label={t('Chart run', '图表轮次')} value={current} onChange={e => setSelected(Number(e.target.value))}>
+        {Array.from({ length: latest }, (_, i) => <option key={i} value={i + 1}>{runLabel(i + 1)}</option>)}
       </select>}
     </div>
   </Plot>
@@ -98,7 +102,7 @@ function Plot({ data, run, count, paired, children }) {
   const inspectPair = paired && time != null && time >= 0 && time <= seconds && points.length > 0
   if (inspectPair) {
     const { download, upload } = ratesAt(points, time, seconds)
-    reading = `${label(time)} s · Download ${format(download)} · Upload ${format(upload)} Mbps`
+    reading = `${label(time)} s · ${directions.download} ${format(download)} · ${directions.upload} ${format(upload)} Mbps`
   }
   if (count && time != null && points.length > 0) {
     reading = label(time) + ' s · ' + Array.from({ length: count }, (_, i) => {
@@ -110,11 +114,11 @@ function Plot({ data, run, count, paired, children }) {
     const clientX = e.clientX - e.currentTarget.getBoundingClientRect().left
     setTime(clientX >= left && clientX <= right ? (clientX - left) / (right - left) * seconds : null)
   }
-  if (reading) reading = 'Run ' + run + ' · ' + (count ? directions[segments[0].direction] + ' · ' : '') + reading
-  return <figure ref={container} class="speed-chart" aria-label="Throughput over time"
+  if (reading) reading = runLabel(run) + ' · ' + (count ? directions[segments[0].direction] + ' · ' : '') + reading
+  return <figure ref={container} class="speed-chart" aria-label={t('Throughput over time', '吞吐量曲线')}
     style={{ '--axis-space': Math.max(left, width - right) + 'px' }}>
     {children}
-    <svg role="img" aria-label={'Run ' + run + ' throughput in Mbps over measured seconds'} viewBox={`0 0 ${width} 200`}
+    <svg role="img" aria-label={runDescription(run)} viewBox={`0 0 ${width} 200`}
       onPointerMove={point} onPointerDown={point} onPointerLeave={e => { if (e.pointerType !== 'touch') setTime(null) }}>
       <text x={left - 7} y="16" class="axis-unit" text-anchor="end">Mbps</text>
       {ticks.map((tick, i) => {
@@ -141,11 +145,11 @@ function Plot({ data, run, count, paired, children }) {
             : <circle cx={x(b.to)} cy={y(b.mbps)} r="3" />}
         </g>
       })}
-      {!segments.length && <text class="no-samples" x={(left + right) / 2} y="86" text-anchor="middle">No samples yet</text>}
+      {!segments.length && <text class="no-samples" x={(left + right) / 2} y="86" text-anchor="middle">{t('No samples yet', '暂无样本')}</text>}
       {reading && <line class="plot-cursor" x1={x(time)} x2={x(time)} y1="28" y2={bottom} />}
     </svg>
-    {points.length > 0 && <input class="chart-cursor" type="range" aria-label="Inspect chart samples"
-      min="0" max={steps.length - 1} value={Math.max(0, steps.indexOf(time))} aria-valuetext={reading || 'First sample'}
+    {points.length > 0 && <input class="chart-cursor" type="range" aria-label={t('Inspect chart samples', '查看图表采样值')}
+      min="0" max={steps.length - 1} value={Math.max(0, steps.indexOf(time))} aria-valuetext={reading || t('First sample', '首个样本')}
       onFocus={() => setTime(steps[0])} onBlur={() => setTime(null)}
       onInput={e => setTime(steps[Number(e.target.value)])} />}
     {points.length > 0 && <figcaption class={time > seconds / 2 ? 'left' : 'right'}>{reading}</figcaption>}

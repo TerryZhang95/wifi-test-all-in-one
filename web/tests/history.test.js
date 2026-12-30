@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { language, messageText, setLanguage } from '../src/i18n.js'
+import { samplesCSV } from '../src/sample-csv.js'
 import { allHistoryIDs, exportStem, historyPage, removeRecords, selectRecords } from '../src/history.js'
 
 test('export names keep saved suffixes and shorten legacy and unsaved results in local time', () => {
@@ -105,4 +107,31 @@ test('serial deletion uses frozen IDs, retains failures for retry and leaves new
   engine.remove = remove
   assert.equal((await removeRecords(engine, failed)).removed.size, 1)
   assert.deepEqual(engine.files.map(r => r.id), ['new', '8'])
+})
+
+test('switching language updates a pending history warning and leaves the saved record and export unchanged', async () => {
+  const saved = {
+    ...record('a'), path: 'Local Self-Test', note: 'Upload · 书房', fileName: 'WiFi-Test-20261230-090504-2.json',
+    savedAt: '2026-12-30T09:05:04.123456789+08:00',
+    samples: [{ run: 1, direction: 'download', start: 0, end: 1, mbps: 123.456789 }],
+  }
+  const original = language()
+  try {
+    setLanguage('en')
+    const json = JSON.stringify(saved)
+    const csv = samplesCSV(saved)
+    const error = await allHistoryIDs({ history: async () => ({ records: [saved], next: saved.id }) }).catch(e => e)
+    assert.match(messageText(error.message), /Refresh/)
+    setLanguage('zh-Hans')
+    assert.match(messageText(error.message), /刷新/)
+    const page = await historyPage({ history: async () => ({ records: [saved] }) }, [])
+    assert.equal(exportStem(page.records[0]), 'WiFi-Test-20261230-090504-2')
+    assert.equal(JSON.stringify(page.records[0]), json)
+    assert.equal(samplesCSV(page.records[0]), csv)
+    assert.match(csv, /Local Self-Test,,1,download,running,.*123[.]456789/)
+    setLanguage('en')
+    assert.match(messageText(error.message), /Refresh/)
+  } finally {
+    setLanguage(original)
+  }
 })

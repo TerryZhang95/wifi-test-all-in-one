@@ -1,11 +1,14 @@
 /** @jsxImportSource preact */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { format } from './display.jsx'
+import { isChinese, runLabel, t } from './i18n.js'
 import { wifiSeries } from './wifi-series.js'
-import { directions, inspect, inspectionStops, metrics, plotBounds, radio, scale, tickLabels, uploadDash } from './wifi-chart-model.js'
+import {
+  directions, inspect, inspectionStops, metrics, phaseLabel, plotBounds, radio, runDescription, scale, tickLabels, uploadDash,
+} from './wifi-chart-model.js'
 import './wifi-chart.css'
 
-const phaseNames = { pause: 'Pause', latency: 'Idle RTT', warmup: 'Warm-up', starting: 'Connecting' }
+const viewName = mode => mode === 'comparison' ? t('Comparison', '对比') : t('Timeline', '时间线')
 const timeLabel = n => +n.toFixed(2) + ' s'
 
 export function DirectionMark({ direction }) {
@@ -86,12 +89,12 @@ function StageBand({ phases, x }) {
       const width = x(to) - x(from)
       if (width <= 0) return null
       const measuring = phase === 'running' && directions.includes(direction)
-      const name = measuring ? (direction === 'upload' ? '↑' : '↓') + run : phaseNames[phase]
+      const name = measuring ? (direction === 'upload' ? '↑' : '↓') + run : phaseLabel(phase)
       return <g key={i}>
         <rect x={x(from)} y="4" width={width} height="20" fill={measuring ? 'var(--inset)' : 'var(--hover)'} />
         {measuring && <line x1={x(from)} x2={x(to)} y1="23" y2="23" stroke={metrics[direction].color}
           stroke-width="2" stroke-dasharray={direction === 'upload' ? uploadDash : undefined} />}
-        {name && width >= name.length * 8 + 6 &&
+        {name && width >= name.length * (isChinese() && !measuring ? 12 : 8) + 6 &&
           <text x={x(from) + width / 2} y="18" text-anchor="middle">{name}</text>}
       </g>
     })}
@@ -103,8 +106,8 @@ function readout(data, time, timeline, direction, enabled) {
   const rows = inspect(data, time, timeline, direction)
   return rows.map(row => {
     const text = []
-    if (timeline && row.run) text.push('Run ' + row.run)
-    if (row.phase && row.phase !== 'running') text.push(phaseNames[row.phase] || row.phase)
+    if (timeline && row.run) text.push(runLabel(row.run))
+    if (row.phase && row.phase !== 'running') text.push(phaseLabel(row.phase) || row.phase)
     if (directions.includes(row.direction)) {
       const rate = row.phase === 'running' && enabled[row.direction]
       text.push(metrics[row.direction].name + (rate ? ' ' + format(row.mbps) + ' Mbps' : ''))
@@ -157,7 +160,7 @@ export function WiFiChart({ task }) {
   const stops = inspectionStops(segments)
   const index = Math.max(0, stops.findLastIndex(t => t <= time))
   const lines = readout(data, time, timeline, spec.direction, enabled)
-  const stamp = (timeline ? '' : 'Run ' + run + ' · ') + timeLabel(time ?? 0)
+  const stamp = (timeline ? '' : runLabel(run) + ' · ') + timeLabel(time ?? 0)
   const reading = time == null ? '' : [stamp, ...lines].join(' · ')
   function move(event) {
     const pos = event.clientX - event.currentTarget.getBoundingClientRect().left
@@ -166,30 +169,30 @@ export function WiFiChart({ task }) {
     const nearest = stops.reduce((a, b) => Math.abs(b - hovered) < Math.abs(a - hovered) ? b : a)
     setTime(Math.abs(x(nearest) - pos) <= 3 ? nearest : Math.max(0, Math.min(seconds, hovered)))
   }
-  return <figure class="speed-chart wifi-chart" ref={container} aria-label="Throughput over time"
+  return <figure class="speed-chart wifi-chart" ref={container} aria-label={t('Throughput over time', '吞吐量曲线')}
     style={{ '--axis-space': Math.max(bounds.left, width - bounds.right) + 'px' }}>
     <div class="wifi-toolbar">
-      <div class="wifi-views" role="group" aria-label="Chart view">
+      <div class="wifi-views" role="group" aria-label={t('Chart view', '图表视图')}>
         {['comparison', 'timeline'].map(key => <button type="button" key={key}
           aria-pressed={mode === key} onClick={() => setMode(key)}>
-          {key === 'comparison' ? 'Comparison' : 'Timeline'}
+          {viewName(key)}
         </button>)}
       </div>
-      {!timeline && latest > 1 && <select aria-label="Chart run" value={run} onChange={e => setRun(Number(e.target.value))}>
-        {Array.from({ length: latest }, (_, i) => <option key={i} value={i + 1}>Run {i + 1}</option>)}
+      {!timeline && latest > 1 && <select aria-label={t('Chart run', '图表轮次')} value={run} onChange={e => setRun(Number(e.target.value))}>
+        {Array.from({ length: latest }, (_, i) => <option key={i} value={i + 1}>{runLabel(i + 1)}</option>)}
       </select>}
     </div>
-    <div class="wifi-metrics" role="group" aria-label="Visible metrics">
+    <div class="wifi-metrics" role="group" aria-label={t('Visible metrics', '显示指标')}>
       {available.map(key => <button type="button" key={key} aria-pressed={!!enabled[key]}
         style={{ '--trace': metrics[key].color }} data-key={key}
         onClick={() => setEnabled(prev => ({ ...prev, [key]: !prev[key] }))}>
         <LegendItem metric={key} />
       </button>)}
     </div>
-    <div class="print-chart-key">{timeline ? 'Timeline' : 'Comparison · Run ' + run}
+    <div class="print-chart-key">{viewName(mode)}{!timeline && ' · ' + runLabel(run)}
       {visible.map(key => <span key={key} style={{ '--trace': metrics[key].color }}><LegendItem metric={key} /></span>)}
     </div>
-    <svg role="img" aria-label={timeline ? 'Timeline of all runs' : 'Run ' + run + ' throughput in Mbps over measured seconds'}
+    <svg role="img" aria-label={timeline ? t('Timeline of all runs', '所有轮次的时间线') : runDescription(run)}
       viewBox={`0 0 ${width} ${bottom + 28}`} onPointerDown={move} onPointerMove={move}
       onPointerLeave={e => { if (e.pointerType !== 'touch') setTime(null) }}>
       {timeline && <StageBand phases={data.phases} x={x} />}
@@ -197,12 +200,12 @@ export function WiFiChart({ task }) {
       {Array.from({ length: bounds.columns + 1 }, (_, i) => <text key={i} text-anchor="middle"
         x={x(i / bounds.columns * seconds)} y={bottom + 20}>{timeLabel(i / bounds.columns * seconds)}</text>)}
       {!segments.length && <text class="no-samples" text-anchor="middle" x={width / 2} y={top + 58}>
-        {visible.length ? 'No samples yet' : 'Select a metric'}
+        {visible.length ? t('No samples yet', '暂无样本') : t('Select a metric', '请选择指标')}
       </text>}
       {time != null && <line class="plot-cursor" x1={x(time)} x2={x(time)} y1={top} y2={bottom} />}
     </svg>
-    {segments.length > 0 && <input class="chart-cursor" type="range" aria-label="Inspect chart samples"
-      min="0" max={stops.length - 1} value={index} aria-valuetext={reading || 'First sample'}
+    {segments.length > 0 && <input class="chart-cursor" type="range" aria-label={t('Inspect chart samples', '查看图表采样值')}
+      min="0" max={stops.length - 1} value={index} aria-valuetext={reading || t('First sample', '首个样本')}
       onFocus={() => setTime(stops[0])} onBlur={() => setTime(null)}
       onInput={e => setTime(stops[e.target.value])} />}
     <figcaption class={time > seconds / 2 ? 'left' : 'right'}>{time != null && <><b>{stamp}</b>{lines.map((line, i) => <span key={i}>{line}</span>)}</>}</figcaption>
