@@ -264,7 +264,6 @@ export function History({ engine, refresh }) {
       <h2>Test history</h2>
       <button class="advanced" disabled={busy} onClick={() => run(() => show([]))}>Refresh</button>
     </div>
-    <p>Each test is saved on this Mac as a JSON file. Use Compare on 2–4 tests, even on different pages.</p>
     {(records.length > 0 || more || selected.size > 0) && <div class="history-tools">
       <div>
         <label><input type="checkbox" disabled={busy || !records.length} checked={full}
