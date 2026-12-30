@@ -87,7 +87,7 @@ func (d *discovery) peers(local []endpoint) peerList {
 	if !d.enabled {
 		return out
 	}
-	if d.browser == nil && d.start() != nil || d.browser.Err() != nil {
+	if (d.browser == nil && d.start() != nil) || d.browser.Err() != nil {
 		out.Error = discoveryUnavailable
 		return out
 	}

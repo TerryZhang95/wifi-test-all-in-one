@@ -178,7 +178,9 @@ func (c *controller) handle(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "Choose a local interface or enter an IPv4 address on a directly connected network.")
 			return
 		}
-		if utf8.RuneCountInString(spec.Note) > 240 || (spec.Role == "client" && spec.Advertise) || (spec.Role == "server" && (spec.Note != "" || spec.Advertise && spec.Address == "127.0.0.1")) {
+		if utf8.RuneCountInString(spec.Note) > 240 ||
+			(spec.Role == "client" && spec.Advertise) ||
+			(spec.Role == "server" && (spec.Note != "" || spec.Advertise && spec.Address == "127.0.0.1")) {
 			fail(w, 400, "Check the note or discovery settings.")
 			return
 		}

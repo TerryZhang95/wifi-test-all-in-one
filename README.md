@@ -1,6 +1,6 @@
 # WiFi Test All-in-One
 
-Measure TCP throughput between two Macs with native iPerf3, or let visitors open a browser-only HTTP test. The Apple Silicon app includes iPerf3 and serves its own web interface. No internet connection, extra command-line tools or account are needed to run a test.
+Measure TCP and UDP throughput between two Macs with native iPerf3, or let visitors open a browser-only HTTP test. The Apple Silicon app includes iPerf3 and serves its own web interface. No internet connection, extra command-line tools or account are needed to run a test.
 
 > **Use only on a trusted local network.** Anyone who can reach the iPerf3 server or browser quick test can start a test without signing in. Keep these ports off the public internet and stop sharing when you finish.
 
@@ -12,12 +12,19 @@ Open **WiFi Test** from Applications. It opens a dashboard on this Mac only. The
 
 ## Run a native test
 
-1. Connect one Mac to your access point with Ethernet. Choose **Allow connections** in the dashboard. Select the Ethernet IPv4 address, verify the port (default 5201) and press **Start server**. Copy the address and port.
-2. On the Mac you want to measure, connect to Wi-Fi and disconnect any competing wired route. Choose **Test this Mac**, paste the server address and add an optional location note. The address must be an IPv4 address on a directly connected network. A local address runs a self-test that bypasses Wi-Fi.
-3. Choose **Start test**. The default is a one-second warm-up and ten measured seconds per direction, download first. Tests can transfer several gigabytes. The client starts both directions. You can also use a standard iPerf3 peer in either role.
-4. Open **Recent tests** to inspect each completed run and export JSON. Up to 20 tests are kept in this browser tab. Exported data includes the address and any location note. The browser remembers the last successful target. Use **Test again** to repeat the settings.
+1. Connect one Mac to the access point by Ethernet. Choose **Allow connections**, select its Ethernet IPv4 address, check the port (default 5201) and press **Start server**. Only use a trusted LAN. Other devices that can reach the port may run unauthenticated tests.
+2. On the Wi-Fi Mac choose **Test this Mac**. Paste the server address or select it with **Find servers with Bonjour** if the listening Mac enabled **Advertise with Bonjour**. Standard iPerf3 servers can always be entered manually. Both modes require a directly connected IPv4 address and local network access. A connection to this Mac is marked as a self-test and bypasses Wi-Fi.
+3. Choose **TCP** to measure throughput with one or three streams. Choose **UDP** to test delivery at a target rate from 1 to 1,000 Mbps, with one stream and a 1,200-byte payload. Allow both TCP control and UDP traffic on the server port. The UDP receiver reports throughput, lost and total packets, loss percentage and jitter. Start at a modest rate on a shared network.
+4. Add an optional note and press **Start test**. The default uses a one-second warm-up and ten measured seconds per direction, download first. Tests can move several gigabytes. **Settings** lets you choose the direction, duration (5, 10 or 30 seconds), warm-up (0 or 1 second), one or three runs and whether to measure latency. Runs have a five-second pause.
+5. Inspect **Test history** for the local save time, filename, note and results. **View** opens the chart and **Export JSON** saves a separate copy. Select two to four tests to compare. Matching completed tests on a stable non-local path also show differences and overlaid curves by direction and run. Use **Show in Finder** to locate a file. **Delete** asks for confirmation before moving just that managed file to the Trash. Exported copies remain intact.
 
-**Settings** controls direction, one or three TCP streams, duration (5, 10 or 30 seconds), warm-up (0 or 1 second) and one or three runs. Repetitions include a five-second pause. The final Mbps reading comes from the receiver summary. Three runs show the median for each direction. The dial tops out at 2,500 Mbps, while the number shows the measured rate. Live samples and the browser test's HTTP timing metrics are separate.
+### Reading results
+
+The chart uses measured seconds. Download plots the receiving side and upload plots the sending side. The final number uses the receiver summary. Three runs show the median for each direction. **Measure latency** is on by default. It adds about five seconds for idle ICMP probes and reports loaded RTT during each direction. Insufficient replies leave the value blank (—) without cancelling the transfer.
+
+Before a test the path is an estimate. The app checks it against the source used by iPerf3 and flags changes. On Wi-Fi it shows available PHY mode, band, channel, channel width, signal, noise, SNR and transmit link rate. Link rate and measured throughput are separate readings. The app does not request location permission or collect SSID or BSSID.
+
+Each native client task, including an interrupted or failed attempt, is saved automatically under `~/Library/Application Support/WiFi Test/Results/`. Records contain addresses, any note, settings, samples and results. They stay on this Mac until you remove them. The browser stores the last successful endpoint for convenience. Check the contents before sharing a copy.
 
 The server returns to listening between tests and stops after ten idle minutes. **Stop server** closes it immediately. If the port is busy, choose another port from 1024 to 65535 on both devices. If a connection fails, check the selected interface, firewall and access point's client isolation. See [native controls and self-test](docs/native.md) for local checks and [packaging](packaging/README.md) for a source build.
 
@@ -90,7 +97,7 @@ Choose **Advanced** next to the server address, adjust the test, then choose **A
 | Runs | Repeat the selection 1, 3 or 5 times. The summary shows the median of completed runs for each metric. |
 | Pause | Wait between runs only. The default is 5 s. |
 
-The time estimate excludes idle latency probes and network overhead. For example, three 10 s downloads with a 1 s warm-up and two 5 s pauses take about 43 s. Live speed uses recent bytes and elapsed time. The final reading uses all measured bytes and the actual elapsed time. Upload includes the last server acknowledgement. The dial stops at 2,500 Mbps while numeric results retain higher readings.
+The time estimate excludes idle latency probes and network overhead. For example, three 10 s downloads with a 1 s warm-up and two 5 s pauses take about 43 s. Live speed uses recent bytes and elapsed time. The final reading uses all measured bytes and the actual elapsed time. Upload includes the last server acknowledgement. The chart scales to the readings and uses the selected sample interval. Guest results stay separate from native history.
 
 Keep the page in the foreground throughout a sequence. Cancelling during a pause prevents the next run. Older servers may limit durations or disable fixed download blocks.
 

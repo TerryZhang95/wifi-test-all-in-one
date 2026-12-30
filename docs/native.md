@@ -18,11 +18,11 @@ Paste `127.0.0.1:15201` into **Server IPv4**. Start a test, reopen the dashboard
 "$app/Contents/MacOS/iperf3" -c 127.0.0.1 -p 15201 -P 1 -O 1 -t 10 -R -J
 ```
 
-The first command uploads, the second downloads. Compare the receiver summary for each direction. The app uses TCP as a client. The listener is a standard iPerf3 server. Its protocol options also depend on the external client. Avoid untrusted networks and close the server after use. A local check tests software behavior only. Wi-Fi performance requires measurements between separate devices.
+The first command uploads, the second downloads. Compare the receiver summary for each direction. For UDP add `-u -b 10M -l 1200` to each command and select UDP at 10 Mbps in the app. The listener is a standard iPerf3 server. Its protocol options also depend on the external client. Avoid untrusted networks and close the server after use. A local check tests software behavior only. Wi-Fi performance requires measurements between separate devices.
 
 ## Control boundary
 
-The dashboard listens on IPv4 loopback, normally at `http://127.0.0.1:17865/native`. If the port is busy the app chooses an available local port. Browser storage is separate for each port. The browser quick test uses a different listener with only the [HTTP transfer API](api.md). Stop one mode before starting the other.
+The dashboard listens on IPv4 loopback, normally at `http://127.0.0.1:17865/native`. If the port is busy the app chooses an available local port. Browser preferences are separate for each port. Saved test files are shared across local dashboard sessions. The browser quick test uses a different listener with only the [HTTP transfer API](api.md). Stop one mode before starting the other.
 
 The bundled WiFiTest executable prints its build number with `--version` and source commit with `--revision` without opening a window. For diagnostics, launch the app executable with `--no-browser` to keep the Mac window without opening a tab automatically. Use `--native-control` to print the local URL in Terminal without opening a window. Stop the latter with Ctrl+C. A missing engine disables native tests.
 
@@ -32,7 +32,21 @@ The bundled WiFiTest executable prints its build number with `--version` and sou
 | GET `/api/native/status` | Get the current task ID, sequence, spec, phase, elapsed seconds, progress, peer, receiver results, self-test flag and error. |
 | POST `/api/native/start` | Submit a server or client spec and receive the starting snapshot. An active task returns 409. |
 | POST `/api/native/cancel` | Submit the current task ID as `{"id":"…"}`. The host waits for process exit. A stale ID returns 409. |
+| GET `/api/native/network?address=…` | Preview the route to a directly connected IPv4 target. Without a target, read available radio metrics. |
+| POST `/api/native/browse` | Start or stop optional Bonjour browsing with `{"enabled":true}` or `{"enabled":false}`. |
+| GET `/api/native/peers` | Return eligible discovered peers while browsing. Polling keeps the subscription open. After one idle minute it is released. |
+| GET `/api/native/history` | Return the latest 30 saved tasks, an optional `next` cursor for `?before=…`, and the number of skipped unreadable records. |
+| POST `/api/native/reveal` | Reveal one managed result in Finder by task ID. |
+| POST `/api/native/delete` | Move one managed result to Trash by task ID. Neither endpoint accepts paths. |
 
 Use the exact dashboard host. All requests after info require the session token in `X-WiFi-Token`. POST requests require a matching Origin and a JSON body of at most 2048 bytes. The token changes on restart. No credentials are stored in test history. These checks limit browser access and do not isolate the dashboard from other software running locally.
 
-Server requests use `role`, `address` and `port`. Client requests add `direction`, `streams`, `duration`, `warmup` and `runs`. The host checks current interfaces at launch. See [engine behavior and limits](../internal/iperf/README.md). The browser polls for status and restores the latest snapshot after a refresh. Failed and cancelled tasks are excluded from completed history.
+## Test options and local data
+
+Server requests use `role`, `address` and `port`. Optional `advertise: true` registers a random service alias, protocol version, address and port under `_wifitest._tcp` on the chosen LAN interface. The advertisement expires when the listener stops or the interface loses its address. Bonjour is disabled by default. If local network access was denied, review the system privacy settings. Entering an IP cannot override a system denial.
+
+Client requests add `direction`, `streams`, `duration`, `warmup`, `runs`, `protocol` (tcp or udp), `latency` and an optional `note` up to 240 characters. UDP requires an integer `bitrate` in Mbps. Older clients that omit the protocol or the latency flag use TCP or disable probes respectively. The host checks the target against current interfaces at launch. See [engine behavior and limits](../internal/iperf/README.md).
+
+The browser polls the task snapshot and redraws its measured intervals on refresh. The host collects wireless samples during a Wi-Fi test even when the tab closes. A route change suppresses RTT comparisons. Local self-tests are marked separately. Idle and loaded RTTs are medians of replies from the same endpoint. The HTTP guest service cannot use these controls.
+
+A terminal client task writes one schema 1 JSON file including all rounds, saved time, build, note, addresses and available statistics. History includes completed, failed and cancelled tasks. Save time appears in local time to the second. Filenames use UTC plus a task ID. Records persist across restarts and port changes. If saving fails, export a copy from the dashboard before starting another test. Old browser-only history is not automatically imported.
