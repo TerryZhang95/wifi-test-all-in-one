@@ -12,6 +12,19 @@ export function validPort(port) {
   return /^\d{4,5}$/.test(port) && Number(port) >= 1024 && Number(port) <= 65535
 }
 
+// A local test often uses a short-lived port. Do not offer that endpoint
+// as a remote server when the dashboard opens again.
+export function rememberedPeer(peer, addresses) {
+  return peer && typeof peer.address === 'string' && validAddress(peer.address) && validPort(peer.port) &&
+    !localAddress(peer.address, addresses) ? { address: peer.address, port: peer.port } : { address: '', port: 5201 }
+}
+
+export function serverRequest(host, addresses, advertise) {
+  if (!addresses.some(a => a.address === host.address) || !validPort(host.port)) return null
+  return { role: 'server', address: host.address, port: Number(host.port),
+    advertise: !!advertise && !localAddress(host.address, addresses, true) }
+}
+
 export function localAddress(address, addresses, server = false) {
   return address.startsWith('127.') || (!server && addresses.some(item => item.address === address))
 }

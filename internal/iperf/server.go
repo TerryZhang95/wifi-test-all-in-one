@@ -11,6 +11,8 @@ import (
 	"time"
 )
 
+const externalServer = "An external iPerf3 server is already listening here. WiFi Test will not stop it."
+
 func (m *Manager) serve(ctx context.Context, s Spec) string {
 	port := strconv.Itoa(s.Port)
 	// Verify that this address is local and free before launching or probing.
@@ -18,6 +20,9 @@ func (m *Manager) serve(ctx context.Context, s Spec) string {
 	listener, err := net.Listen("tcp4", address)
 	if err != nil {
 		if errors.Is(err, syscall.EADDRINUSE) {
+			if localListener(ctx, s) == iperfListener {
+				return externalServer
+			}
 			return portBusy
 		}
 		return "Cannot listen on this address. Check the network interface and port."
@@ -28,8 +33,8 @@ func (m *Manager) serve(ctx context.Context, s Spec) string {
 		return launchFailed
 	}
 	defer p.stop()
-	// JSON stream mode emits no ready event. Probe the selected local socket
-	// until the kernel accepts a connection or the startup deadline expires.
+	// JSON stream mode emits no ready event. On macOS, check the child’s
+	// listening socket without opening a connection to the server.
 	startupDeadline := time.Now().Add(5 * time.Second)
 	ready := time.NewTimer(100 * time.Millisecond)
 	defer ready.Stop()
@@ -42,16 +47,23 @@ func (m *Manager) serve(ctx context.Context, s Spec) string {
 		case <-ctx.Done():
 			return ""
 		case <-ready.C:
-			dialer := net.Dialer{Timeout: 100 * time.Millisecond}
-			conn, err := dialer.DialContext(ctx, "tcp4", address)
-			if err != nil {
+			state := inspectListener(ctx, s, p.pid)
+			listening := state == iperfListener
+			if state == unknownListener {
+				// Retain socket readiness checks on hosts without lsof.
+				dialer := net.Dialer{Timeout: 100 * time.Millisecond}
+				if conn, err := dialer.DialContext(ctx, "tcp4", address); err == nil {
+					conn.Close()
+					listening = true
+				}
+			}
+			if !listening {
 				if time.Now().After(startupDeadline) {
 					return "The iPerf3 server did not start listening. Check the interface and retry."
 				}
 				ready.Reset(100 * time.Millisecond)
 				continue
 			}
-			conn.Close()
 			m.mu.Lock()
 			m.setPhase("listening")
 			m.mu.Unlock()

@@ -141,3 +141,15 @@ main:has(.native) { width: min(1080px, 94vw) }
   .busy .configuration { gap: 8px }
   .busy .route { padding: 10px 14px }
 }
+.modes button { flex-direction: column; gap: 3px; padding: 10px 5px; min-width: 0 }
+.modes button span { font-size: 12px; font-weight: 500; white-space: normal; overflow-wrap: anywhere }
+.modes { margin-bottom: 10px }
+.native .server-options { margin: 0 4px 12px; border: 0; padding: 0; color: #485878 }
+.server-options summary { width: fit-content; cursor: pointer; font-weight: 600; font-size: 14px; padding: 5px 0 }
+.server-options[open] { padding: 12px 18px; background: white; border-radius: 14px }
+.server-options .bind { max-width: 460px; grid-template-columns: minmax(0, 1fr) 100px; margin: 10px 0 }
+.server-options .check { grid-column: 1 / -1 }
+@media (max-width: 480px) {
+  .server-options .bind { grid-template-columns: minmax(0, 1fr) }
+  .modes button span { font-size: 11px }
+}

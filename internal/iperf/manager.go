@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -195,6 +196,7 @@ func (m *Manager) execute(ctx context.Context, spec Spec) {
 		terminal.Phase = "cancelled"
 	case message != "":
 		terminal.Phase, terminal.Error = "error", message
+		terminal.ExternalServer = message == externalServer
 	default:
 		terminal.Phase = "complete"
 	}
@@ -212,6 +214,16 @@ func (m *Manager) execute(ctx context.Context, spec Spec) {
 }
 
 func (m *Manager) run(ctx context.Context, spec Spec) string {
+	if spec.LocalTarget {
+		endpoint := spec.Address + ":" + strconv.Itoa(spec.Port)
+		switch localListener(ctx, spec) {
+		case noListener:
+			return "No server is listening on " + endpoint + " on this Mac. Enter the other Mac’s server address, or start a separate local iPerf3 server."
+		case otherListener:
+			return "Another program is listening on " + endpoint + ". Check the iPerf3 address and port."
+		}
+	}
+
 	if spec.Latency {
 		m.mu.Lock()
 		m.setPhase("latency")

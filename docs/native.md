@@ -4,14 +4,14 @@ The [Mac app](../README.md#run-a-native-test) starts one local dashboard and at 
 
 ## Check an installed or extracted build
 
-Use a trusted [app bundle](../packaging/README.md). For a local self-test, run the bundled server from Terminal on an unused loopback port. Leave the dashboard in **Test this Mac** mode.
+Use a trusted [app bundle](../packaging/README.md). For a local self-test, run the bundled server from Terminal on an unused loopback port. Leave the dashboard in **Client** mode.
 
 ```sh
 app="/Applications/WiFi Test.app"
 "$app/Contents/MacOS/iperf3" -s -B 127.0.0.1 -p 15201
 ```
 
-Paste `127.0.0.1:15201` into **Server IPv4**. Start a test, reopen the dashboard during a transfer and check the download and upload results. Cancel a second test, then repeat it. Stop the Terminal server with Ctrl+C. For the other role, use **Allow connections** on the loopback interface and start a CLI client with the same port.
+Paste `127.0.0.1:15201` into **Server IPv4**. Start a test, reopen the dashboard during a transfer and check the download and upload results. Cancel a second test, then repeat it. Stop the Terminal server with Ctrl+C. For the other role, use **Server settings** to select the loopback interface and port 15201, then click **Server**. This starts the listener only. Start a CLI client with the same port.
 
 ```sh
 "$app/Contents/MacOS/iperf3" -c 127.0.0.1 -p 15201 -P 1 -O 1 -t 10 -J
@@ -42,6 +42,10 @@ The bundled WiFiTest executable prints its build number with `--version` and sou
 Use the exact dashboard host. All requests after info require the session token in `X-WiFi-Token`. POST requests require a matching Origin and a JSON body of at most 2048 bytes. The token changes on restart. No credentials are stored in test history. These checks limit browser access and do not isolate the dashboard from other software running locally.
 
 ## Test options and local data
+
+Clicking **Server** starts the bundled listener. Duplicate starts for the same active configuration return the same task. Switching to **Client** waits for that listener to stop. A separately started iPerf3 process is never taken over or terminated. Changing the listening address or port requires stopping the current listener first.
+
+On macOS, the host checks the local process and TCP listening socket with the system `lsof` command. Clicking **Start test** checks a local target before optional latency sampling. For another Mac the requested test uses iPerf3’s own control handshake, including for UDP. An extra TCP probe could consume a one-off server’s only connection.
 
 Server requests use `role`, `address` and `port`. Optional `advertise: true` registers a random service alias, protocol version, address and port under `_wifitest._tcp` on the chosen LAN interface. The advertisement expires when the listener stops or the interface loses its address. Bonjour is disabled by default. If local network access was denied, review the system privacy settings. Entering an IP cannot override a system denial.
 
