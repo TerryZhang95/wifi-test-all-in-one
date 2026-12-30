@@ -1,7 +1,8 @@
 /** @jsxImportSource preact */
 import { render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { Gauge, Icon, format } from './display.jsx'
+import { SpeedChart } from './chart.jsx'
+import { Icon, format } from './display.jsx'
 import { Advanced } from './advanced.jsx'
 import { defaults } from './settings.js'
 import { medians } from './measure.js'
@@ -43,13 +44,14 @@ function History({ rows }) {
 
 function App() {
   const [settings, setSettings] = useState(defaults)
+  const [samples, setSamples] = useState([])
   const [editing, setEditing] = useState(false)
   const [state, setState] = useState({ phase: 'idle' })
   const worker = useRef(null)
   const { phase, results = {}, message, rows = [] } = state
   const running = ['latency', 'download', 'upload', 'pause'].includes(phase)
   const summary = !running && settings.runs > 1 && rows.length > 0
-  const speed = ['complete', 'pause'].includes(phase) ? results.download ?? results.upload : state.speed
+  const speed = ['complete', 'pause'].includes(phase) ? results.download ?? results.upload : state.speed ?? state.interval?.mbps
   const status = phase === 'complete'
     ? (results.download == null ? 'Upload' : 'Download') + (summary ? ' · Median' : ' · Complete')
     : phases[phase]
@@ -77,6 +79,7 @@ function App() {
 
   function start() {
     if (worker.current || document.hidden) return
+    setSamples([])
     const failure = { phase: 'error', message: 'Cannot run the test. Reload in an up-to-date browser.' }
     try {
       const current = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
@@ -87,6 +90,9 @@ function App() {
       }
       current.onmessage = ({ data }) => {
         if (current !== worker.current) return
+        if (data.interval) setSamples(prev => [...prev, {
+          run: data.run, direction: data.phase, mbps: data.speed, ...data.interval,
+        }])
         if (data.phase === 'error' || data.phase === 'complete') stop(data)
         else setState(data)
       }
@@ -107,10 +113,14 @@ function App() {
     </header>
     {editing && <Advanced settings={settings} close={() => setEditing(false)} apply={next => {
       setSettings(next)
-      if (next !== settings) setState({ phase: 'idle' })
+      if (next !== settings) { setState({ phase: 'idle' }); setSamples([]) }
     }} />}
     <article>
-      <Gauge status={status} speed={speed} />
+      <div class="quick-speed">
+        <span role="status">{status}</span>
+        <div>{format(speed)}<small>Mbps</small></div>
+      </div>
+      <SpeedChart spec={settings} samples={samples} run={state.run} />
       <button onClick={running ? () => stop({ phase: 'cancelled' }) : start}>
         <Icon name={running ? 'cancel' : phase === 'idle' ? 'play' : 'retry'} />{action}
       </button>

@@ -1,6 +1,6 @@
 import { medians } from './measure.js'
 
-export const defaults = Object.freeze({ direction: 'both', streams: 1, duration: 10, warmup: 1, runs: 1 })
+export const defaults = Object.freeze({ protocol: 'tcp', bitrate: 0, latency: true, direction: 'both', streams: 1, duration: 10, warmup: 1, runs: 1 })
 export const active = phase => !['idle', 'complete', 'error', 'cancelled'].includes(phase)
 
 export function validAddress(address) {
@@ -45,6 +45,7 @@ export function summary(task) {
 // Keep session credentials private to the loopback transport.
 export function localControl(request = fetch) {
   let token
+  let browsing = Promise.resolve()
   async function send(path, body) {
     const headers = path === 'info' ? {} : { 'X-WiFi-Token': token }
     const options = { headers, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(5000) }
@@ -69,6 +70,17 @@ export function localControl(request = fetch) {
       return info
     },
     snapshot: () => send('status'),
+    network: address => send('network?address=' + encodeURIComponent(address)),
+    // Serialize quick off/on changes so a delayed stop cannot cancel a new search.
+    browse(enabled) {
+      const command = browsing.then(() => send('browse', { enabled }))
+      browsing = command.catch(() => {})
+      return command
+    },
+    peers: () => send('peers'),
+    history: before => send('history' + (before ? '?before=' + encodeURIComponent(before) : '')),
+    reveal: id => send('reveal', { id }),
+    remove: id => send('delete', { id }),
     start: spec => send('start', spec),
     cancel: id => send('cancel', { id }),
   }
@@ -125,4 +137,31 @@ export function observe(engine, update, schedule = setTimeout) {
     },
     close() { generation++; clearTimeout(timer) },
   }
+}
+
+export function localTime(iso) {
+  const d = new Date(iso)
+  if (Number.isNaN(d.valueOf())) return '—'
+  const pad = n => String(n).padStart(2, '0')
+  return [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-') + ' ' +
+    [d.getHours(), d.getMinutes(), d.getSeconds()].map(pad).join(':')
+}
+
+export function comparable(records) {
+  const first = records[0]
+  const keys = ['address', 'port', 'protocol', 'streams', 'duration', 'direction', 'warmup', 'runs', 'bitrate', 'latency']
+  return records.length > 1 && records.every(r => !r.selfTest && !r.pathChanged && summary(r).complete &&
+    r.path && r.path !== 'Unknown' && r.path === first.path &&
+    keys.every(key => r.spec[key] === first.spec[key]))
+}
+
+export const validBitrate = value => /^\d{1,4}$/.test(value) && Number(value) >= 1 && Number(value) <= 1000
+
+// Files may have been edited outside the app. Bound any data used to size
+// charts or enumerate runs before presenting the file in the history view.
+export function validRecord({ spec, run, results, samples }) {
+  return spec?.role === 'client' && [1, 3].includes(spec.runs) && [5, 10, 30].includes(spec.duration) &&
+    ['download', 'upload', 'both'].includes(spec.direction) && Number.isInteger(run) && run >= 0 && run <= spec.runs &&
+    (results?.length ?? 0) <= 6 && (samples?.length ?? 0) <= 240 &&
+    (samples ?? []).every(p => p.run >= 1 && p.run <= spec.runs)
 }

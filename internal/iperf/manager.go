@@ -35,6 +35,28 @@ func (s Spec) valid() bool {
 		(s.Warmup == 0 || s.Warmup == 1) && (s.Runs == 1 || s.Runs == 3)
 }
 
+// ValidRecord bounds client data loaded from an editable history file.
+// Reuse the launch rules without requiring a currently reachable address.
+func (s Snapshot) ValidRecord() bool {
+	if s.Spec.Role != "client" || !s.Spec.valid() || s.Run < 1 || s.Run > s.Spec.Runs || len(s.Results) > 2*s.Spec.Runs || len(s.Samples) > 240 {
+		return false
+	}
+	validLeg := func(run int, dir string) bool {
+		return run >= 1 && run <= s.Run && (dir == "upload" || dir == "download") && (s.Spec.Direction == "both" || dir == s.Spec.Direction)
+	}
+	for _, p := range s.Samples {
+		if !validLeg(p.Run, p.Direction) || p.Start < 0 || p.End <= p.Start || p.End > float64(s.Spec.Duration)+5 || p.Mbps < 0 {
+			return false
+		}
+	}
+	for _, r := range s.Results {
+		if !validLeg(r.Run, r.Direction) || r.Mbps < 0 {
+			return false
+		}
+	}
+	return s.Phase == "complete" || s.Phase == "error" || s.Phase == "cancelled"
+}
+
 // Manager owns its active task through process exit, including pauses between runs.
 type Manager struct {
 	path        string

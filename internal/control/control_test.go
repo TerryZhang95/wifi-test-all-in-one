@@ -36,7 +36,10 @@ func TestPrivateAPI(t *testing.T) {
 	files := fstest.MapFS{"index.html": {Data: []byte("native page")}, "assets/ui.js": {Data: []byte("app")}}
 	m := iperf.New("/no-such-test-executable")
 	defer m.Close()
-	h := New(host, files, m, "3.test").Handler
+	t.Setenv("HOME", t.TempDir())
+	srv, cleanup := New(host, files, m, "3.test")
+	defer cleanup()
+	h := srv.Handler
 	request := func(path, method, body string) *http.Request {
 		r := httptest.NewRequest(method, origin+path, strings.NewReader(body))
 		r.Header.Set("Origin", origin)
@@ -111,7 +114,32 @@ func TestPrivateAPI(t *testing.T) {
 	if !strings.Contains(check(status, 200), `"selfTest":true`) {
 		t.Fatal("missing local address flag")
 	}
-	h = New(host, files, m, "").Handler
+	m.Close()
+	for _, path := range []string{"history", "peers", "network?address=127.0.0.1"} {
+		r := request(api+path, "GET", "")
+		check(r, 403)
+		r.Header.Set("X-WiFi-Token", result.Token)
+		body := check(r, 200)
+		if path == "history" {
+			var p page
+			if json.Unmarshal([]byte(body), &p) != nil || len(p.Records) != 1 || p.Records[0].FileName == "" || !p.Records[0].SelfTest || strings.Contains(body, result.Token) {
+				t.Fatalf("invalid unattended save %s", body)
+			}
+		}
+	}
+	for _, path := range []string{"reveal", "delete", "browse"} {
+		r := request(api+path, "POST", `{"id":"../outside"}`)
+		check(r, 403)
+		r.Header.Set("X-WiFi-Token", result.Token)
+		if path == "browse" {
+			check(r, 400)
+		} else {
+			check(r, 409)
+		}
+	}
+	second, cleanup2 := New(host, files, iperf.New("/no-engine"), "")
+	defer cleanup2()
+	h = second.Handler
 	check(start(valid), 403)
 	if json.Unmarshal([]byte(check(info(), 200)), &result) != nil || result.Available {
 		t.Fatal("missing engine not reported")
