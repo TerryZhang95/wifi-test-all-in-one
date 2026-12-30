@@ -25,6 +25,7 @@ import (
 
 	"github.com/TerryZhang95/wifi-test-all-in-one/internal/control"
 	"github.com/TerryZhang95/wifi-test-all-in-one/internal/iperf"
+	"github.com/TerryZhang95/wifi-test-all-in-one/internal/version"
 )
 
 // All transitions are serialized by AppKit (or the single console goroutine).
@@ -32,6 +33,20 @@ var engine *iperf.Manager
 var pageURL string
 
 func runWindow() {
+	if len(os.Args) == 2 && (os.Args[1] == "--version" || os.Args[1] == "--revision") {
+		root, err := fs.Sub(assets, "web/dist")
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return
+		}
+		build := version.Read(root)
+		if os.Args[1] == "--version" {
+			fmt.Println(build.Version)
+		} else {
+			fmt.Println(build.Revision)
+		}
+		return
+	}
 	defer stopMac()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

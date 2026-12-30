@@ -24,7 +24,7 @@ The first command uploads, the second downloads. Compare the receiver summary fo
 
 The dashboard listens on IPv4 loopback, normally at `http://127.0.0.1:17865/native`. If the port is busy the app chooses an available local port. Browser storage is separate for each port. The browser quick test uses a different listener with only the [HTTP transfer API](api.md). Stop one mode before starting the other.
 
-For diagnostics, launch the app executable with `--no-browser` to keep the Mac window without opening a tab automatically. Use `--native-control` to print the local URL in Terminal without opening a window. Stop the latter with Ctrl+C. A missing engine disables native tests.
+The bundled WiFiTest executable prints its build number with `--version` and source commit with `--revision` without opening a window. For diagnostics, launch the app executable with `--no-browser` to keep the Mac window without opening a tab automatically. Use `--native-control` to print the local URL in Terminal without opening a window. Stop the latter with Ctrl+C. A missing engine disables native tests.
 
 | Local request | Behavior |
 | --- | --- |
