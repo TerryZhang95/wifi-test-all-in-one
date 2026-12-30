@@ -1,24 +1,145 @@
-.history-tools, .history-tools > div, .history-tools nav {
+.history {
+  container: history / inline-size;
+  margin-top: 24px;
+  padding: 24px;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+}
+.history .title, .history nav, .history-tools > div, .selection-actions, .record-actions,
+.record-identity, .record-speeds, .record-exports {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+  align-items: center;
 }
-.history-tools { margin-top: 12px; justify-content: space-between }
-.history-tools > div { flex: 1 1 310px }
-.history-tools label { cursor: pointer; min-height: 44px; gap: 8px; padding-left: 7px }
-.history-tools button { padding: 0 12px }
-.history-tools .danger { color: #b72b2b; border-color: #f0cacc }
-.history-tools nav, .history-tools span { font-size: 14px; color: #485878 }
-.history-tools nav { justify-content: center; margin-left: auto }
-.history .compare-check { min-height: 44px }
-.history .record-actions [aria-pressed=true] { background: #eaf0ff; border-color: #4058c8 }
-.history .record:has(.compare-check input:checked) { background: #f4f7ff }
-.history .record:has(.compare-check input:checked) .record-row { border-color: #b4c7fa }
-@media (max-width: 480px) {
-  .history-tools button { padding: 0 8px; font-size: 13px }
-  .history-tools nav { width: 100% }
-  .history .record-actions { display: grid; grid-template-columns: 1fr 1fr }
-  .history .record-actions button { grid-area: auto; padding: 0 4px }
+.history .title { gap: 12px }
+.history .title h2 { margin-right: auto }
+.history nav, .history-tools { font-size: .875rem; color: var(--secondary) }
+.history nav span { padding-inline: 4px }
+.history-tools { margin-block: 12px 8px }
+.history-tools > div, .selection-actions, .record-actions { gap: 8px 12px }
+.history-tools label, .history .compare-check {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  cursor: pointer;
+  min-height: var(--target);
+  padding-left: 12px;
 }
-.record-exports { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px }
+.history-tools label:has(:disabled), .history .compare-check:has(:disabled) { cursor: default }
+.history .compare-check { min-width: var(--target); align-self: start }
+.history-tools button, .history nav button, .record-actions button { padding-inline: 12px }
+.selection-actions { color: var(--text); font-weight: 500 }
+.history-tools .clear-comparison { margin-left: auto }
+.history > [role="status"]:not(.history-empty) { color: var(--ok) }
+.history > p[role="alert"], .record-detail > p[role="alert"] { color: var(--error) }
+.history > p + .record { margin-top: 12px }
+.history .history-empty { display: flex; gap: 8px; align-items: center; color: var(--muted) }
+.history-empty::before { content: ""; flex: none }
+
+.record { border-top: 1px solid var(--line) }
+.record-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 0;
+  padding: 16px 8px 16px 0;
+}
+.record-row[data-checked="true"] {
+  background: var(--selected);
+  box-shadow: inset 3px 0 var(--accent-ink);
+}
+.record-meta { display: grid; gap: 4px; min-width: 0; margin-right: 12px }
+.record-identity, .record-speeds {
+  gap: 4px 12px;
+  font-size: .8125rem;
+  line-height: 1.54;
+  color: var(--secondary);
+}
+.record-identity time { font-size: .9375rem; font-weight: 600; color: var(--text) }
+.record-identity .result-state { gap: 4px; font-weight: 500 }
+.record-protocol, .record-local {
+  font-size: .75rem;
+  line-height: 1.34;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: var(--radius-mark);
+}
+.record-protocol { background: var(--raised); color: var(--text) }
+.record-local { background: var(--warn-bg); color: var(--warn) }
+.record-speeds > span { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 4px }
+.record-speeds svg { width: 16px; flex: none; align-self: center }
+.record-speeds b { font-size: .9375rem; line-height: 1.4; color: var(--text); font-weight: 600 }
+.record-meta p { margin: 0; color: var(--secondary); white-space: pre-wrap }
+.record-meta code, .comparison code { font-size: .8125rem; color: var(--secondary) }
+.record-meta > code { font-size: .75rem; line-height: 1.34; color: var(--muted) }
+.record-actions button[aria-expanded] { min-width: 4rem }
+.record-actions button[aria-pressed] { min-width: 7rem }
+.record-actions button[aria-pressed="true"]:enabled {
+  background: var(--selected);
+  color: var(--accent-ink);
+  border-color: currentColor;
+}
+.record-detail, .comparison {
+  padding-block: 20px;
+  border-top: 1px solid var(--line);
+}
+.record-detail { max-width: 44rem; margin-inline: auto }
+.record-detail > p { margin: 0 0 12px; color: var(--muted); font-size: .875rem }
+.record-exports { margin-top: 20px; justify-content: flex-end }
+.comparison > h3 { margin: 0 0 4px; font-size: 1.125rem; font-weight: 600 }
+.comparison > p { margin: 0; color: var(--secondary) }
+.comparison .table-scroll { margin-top: 16px; overflow-x: auto }
+.comparison table { min-width: 42rem; table-layout: fixed }
+.comparison :is(th, td) { vertical-align: top }
+.comparison :is(th, td):nth-child(2) { text-align: left }
+.comparison tr > :first-child { width: 28% }
+.comparison tr > :nth-child(2) { width: 26% }
+.comparison :is(th, td) small { display: block; margin-top: 4px; font-size: .8125rem; color: var(--secondary) }
+.comparison tbody th { color: var(--text) }
+.comparison td > div { color: var(--secondary) }
+
+@media (max-width: 680px) {
+  .history { padding: 16px; margin-top: 16px; border-radius: var(--radius-block) }
+}
+@container history (max-width: 53rem) {
+  .record-row { grid-template-columns: auto minmax(0, 1fr) }
+  .record-actions { grid-column: 2; justify-self: start }
+}
+@container history (max-width: 33rem) {
+  .history .title { gap: 8px }
+  .history nav { width: 100%; justify-content: space-between }
+  .history nav button, .history-tools button { padding-inline: 8px }
+  .history nav span { padding: 0 }
+  .selection-actions { flex-basis: 100% }
+  .selection-actions span { flex-basis: 100% }
+  .history-tools .clear-comparison { margin-left: 0 }
+  .record-row { padding-right: 0 }
+  .record-actions { grid-column: 1 / -1; justify-self: stretch; padding: 0 8px }
+  .record-actions, .record-exports {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
+  .record-actions button, .record-exports button { padding-inline: 4px }
+  .record-actions button[aria-expanded], .record-actions button[aria-pressed] { min-width: 0 }
+  .record-identity, .record-speeds { gap: 4px 8px }
+  .record-speeds code { flex-basis: 100% }
+}
+@container history (max-width: 15rem) {
+  .record-actions, .record-exports { grid-template-columns: minmax(0, 1fr) }
+  .record-meta { margin-right: 0 }
+}
+@media (forced-colors: active) {
+  .record-row[data-checked="true"] { border-left: 3px solid Highlight }
+}
+@media print {
+  .history-tools, .history nav, .history .compare-check, .record-actions, .record-exports { display: none }
+  .record-row { grid-template-columns: minmax(0, 1fr); break-inside: avoid }
+  .comparison table { min-width: 0 }
+  .comparison .table-scroll { overflow: visible }
+}

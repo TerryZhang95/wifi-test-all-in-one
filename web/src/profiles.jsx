@@ -1,6 +1,7 @@
 /** @jsxImportSource preact */
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { validAddress, validPort } from './native.js'
+import { directions } from './settings.js'
 import './profiles.css'
 
 function specFor(settings, client) {
@@ -11,10 +12,12 @@ function specFor(settings, client) {
 
 export function Profiles({ engine, settings, client, disabled, apply }) {
   const dialog = useRef()
+  const trigger = useRef()
+  const [message, setMessage] = useState('')
   const [items, setItems] = useState([])
   const [selected, setSelected] = useState('')
   const [name, setName] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const generation = useRef(0)
 
@@ -48,12 +51,13 @@ export function Profiles({ engine, settings, client, disabled, apply }) {
   const matches = active && Object.entries(active.spec).every(([key, value]) =>
     (key === 'address' && !value) || spec[key] === value)
   const full = items.length >= 3
-  const locked = disabled || busy
+  const locked = disabled || !!busy
   function useProfile(id) {
     const entry = items.find(p => p.id === id)
     if (!entry || locked) return
     const { role, address, port, ...values } = entry.spec
     setSelected(id)
+    setMessage('Applied “' + entry.name + '”.')
     apply({ settings: values, client: { address: address || client.address, port } })
     setError('')
   }
@@ -66,18 +70,25 @@ export function Profiles({ engine, settings, client, disabled, apply }) {
     if (entry && !confirm(op === 'delete' ? 'Delete profile “' + entry.name + '”?' :
       'Replace “' + entry.name + '” with the current client settings?')) return
     ++generation.current
-    setBusy(true)
+    setBusy(op)
+    setMessage('')
     setError('')
     try {
       const data = op === 'delete' ? await engine.deleteProfile(entry.id) :
         await engine.saveProfile({ id: entry?.id, name: entry?.name ?? name.trim(), spec: specFor(settings, client) })
       setItems(data.profiles)
-      if (op !== 'delete') dialog.current?.close()
+      if (op === 'delete') {
+        setMessage('Deleted “' + entry.name + '”.')
+        requestAnimationFrame(() => dialog.current?.querySelector('input, h2')?.focus())
+      } else {
+        setMessage(op === 'create' ? 'Profile saved.' : 'Profile replaced.')
+        dialog.current?.close()
+      }
     } catch (e) {
       if (e.rejected) await refresh()
       setError(e.message)
     } finally {
-      setBusy(false)
+      setBusy('')
     }
   }
 
@@ -87,33 +98,53 @@ export function Profiles({ engine, settings, client, disabled, apply }) {
       <option value="" disabled>Use profile</option>
       {items.map(p => <option key={p.id} value={p.id}>{p.name} · {p.spec.protocol.toUpperCase()}</option>)}
     </select>}
-    <button type="button" class="advanced" aria-haspopup="dialog" disabled={locked} onClick={() => {
+    <button ref={trigger} type="button" class="advanced" aria-haspopup="dialog" disabled={locked} onClick={() => {
       setName('')
+      setMessage('')
       dialog.current.showModal()
+      dialog.current.querySelector('input')?.focus()
       refresh()
     }}>{full ? 'Manage profiles' : 'Save profile'}</button>
+    <span class="profile-feedback" role="status">{message}</span>
+    {error && !dialog.current?.open && <p role="alert">{error}</p>}
     <dialog ref={dialog} class="profile-dialog" aria-labelledby="profile-title"
-      onCancel={e => { if (busy) e.preventDefault() }} onClose={() => setError('')}>
+      onCancel={e => { if (busy) e.preventDefault() }} onClose={() => {
+        setError('')
+        trigger.current?.focus()
+      }}>
       <div class="heading">
-        <h2 id="profile-title">Saved profiles ({items.length}/3)</h2>
-        <button type="button" class="restore" disabled={busy} onClick={() => dialog.current.close()}>Close</button>
+        <h2 id="profile-title" tabIndex="-1">Saved profiles ({items.length}/3)</h2>
+        <button type="button" class="restore" disabled={!!busy} onClick={() => dialog.current.close()}>Close</button>
       </div>
-      {!full && <div class="profile-create">
-        <label>Profile name<input value={name} maxLength="40" disabled={locked}
-          onInput={e => setName(e.currentTarget.value)} onKeyDown={e => {
-            if (e.key === 'Enter' && !e.isComposing) {
-              e.preventDefault()
-              if (name.trim()) mutate('create')
-            }
-          }} /></label>
-        <button type="button" disabled={locked || !name.trim()} onClick={() => mutate('create')}>Save</button>
-      </div>}
-      {error && <p role="alert">{error}</p>}
-      {items.map(p => <div key={p.id} class="profile-entry">
-        <div><b>{p.name}</b><span>{p.spec.protocol.toUpperCase()} · {p.spec.address ? p.spec.address + ':' + p.spec.port : 'Port ' + p.spec.port}</span></div>
-        <button type="button" aria-label={'Replace ' + p.name} disabled={locked} onClick={() => mutate('replace', p)}>Replace</button>
-        <button type="button" class="danger" aria-label={'Delete ' + p.name} disabled={locked} onClick={() => mutate('delete', p)}>Delete</button>
-      </div>)}
+      <div class="profile-body">
+        {!full && <div class="profile-create">
+          <label>Profile name<input value={name} maxLength="40" disabled={locked}
+            onInput={e => setName(e.currentTarget.value)} onKeyDown={e => {
+              if (e.key === 'Enter' && !e.isComposing) {
+                e.preventDefault()
+                if (name.trim()) mutate('create')
+              }
+            }} /></label>
+          <button type="button" class="primary" disabled={locked || !name.trim()} onClick={() => mutate('create')}>
+            {busy === 'create' ? 'Saving…' : 'Save'}
+          </button>
+        </div>}
+        {error && <p role="alert">{error}</p>}
+        <p role="status">{busy === 'delete' ? 'Deleting…' : busy === 'replace' ? 'Replacing…' : message}</p>
+        {items.map(({ id, name, spec }) => <div key={id} class="profile-entry">
+          <b>{name}</b>
+          <span>{spec.protocol.toUpperCase()} · {directions[spec.direction]} · {spec.duration} s × {spec.runs}
+            {spec.protocol === 'udp' ? ' · ' + spec.bitrate + ' Mbps' :
+              ' · ' + spec.streams + (spec.streams === 1 ? ' stream' : ' streams')}</span>
+          <code>{spec.address ? spec.address + ':' + spec.port : 'Port ' + spec.port}</code>
+          <div>
+            <button type="button" aria-label={'Replace ' + name} disabled={locked}
+              onClick={() => mutate('replace', { id, name })}>Replace</button>
+            <button type="button" class="danger" aria-label={'Delete ' + name} disabled={locked}
+              onClick={() => mutate('delete', { id, name })}>Delete</button>
+          </div>
+        </div>)}
+      </div>
     </dialog>
   </div>
 }

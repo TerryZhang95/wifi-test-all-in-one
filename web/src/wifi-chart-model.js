@@ -1,16 +1,35 @@
 import { wifiAt } from './wifi-series.js'
 
 export const metrics = {
-  download: { name: 'Download', color: '#2462d3', unit: 'Mbps' },
-  upload: { name: 'Upload', color: '#7743c6', unit: 'Mbps' },
-  rssi: { name: 'RSSI', color: '#db6610', unit: 'dBm' },
-  noise: { name: 'Noise', color: '#a03265', unit: 'dBm' },
-  snr: { name: 'SNR', color: '#007d70', unit: 'dB' },
-  txRate: { name: 'Tx Link Rate', color: '#465e95', unit: 'Mbps' },
+  download: { name: 'Download', color: 'var(--plot-down)', unit: 'Mbps' },
+  upload: { name: 'Upload', color: 'var(--plot-up)', unit: 'Mbps' },
+  rssi: { name: 'RSSI', color: 'var(--plot-rssi)', mark: 'R', unit: 'dBm' },
+  noise: { name: 'Noise', color: 'var(--plot-noise)', mark: 'N', unit: 'dBm' },
+  snr: { name: 'SNR', color: 'var(--plot-snr)', mark: 'S', unit: 'dB' },
+  txRate: { name: 'Tx Link Rate', color: 'var(--plot-tx)', mark: 'T', unit: 'Mbps' },
 }
 
 export const directions = ['download', 'upload']
 export const radio = ['rssi', 'noise', 'snr', 'txRate']
+
+export const uploadDash = '8 6'
+export const recordDashes = ['', '8 3', '2 4', '9 4 2 4']
+
+export function tickLabels(low, high, count) {
+  return Array.from({ length: count + 1 }, (_, i) =>
+    Number((low + (high - low) * i / count).toPrecision(4)).toString())
+}
+
+// Allow eight pixels per tabular digit plus an inset. Thin out time labels
+// on small plots, never the measured intervals or cursor positions.
+export function plotBounds(width, seconds, leftTicks, rightTicks = []) {
+  const margin = ticks => Math.max(46, ...ticks.map(s => s.length * 8 + 8))
+  const left = margin(leftTicks), right = width - margin(rightTicks)
+  const labelWidth = (+seconds.toFixed(2) + ' s').length * 8 + 8
+  let columns = width < 350 ? 2 : 4
+  while (columns > 1 && (right - left) / columns < Math.max(48, labelWidth)) columns /= 2
+  return { left, right, columns }
+}
 
 // Keep the throughput baseline at zero. Signal levels use their own scale,
 // with at least 20 dB of range to keep a small fluctuation in perspective.

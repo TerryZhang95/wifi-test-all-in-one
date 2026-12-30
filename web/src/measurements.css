@@ -1,0 +1,151 @@
+.measurements {
+  container: measurements / inline-size;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.result-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.measurements .progress, .result-state, .result-elapsed {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.measurements .progress {
+  min-height: 24px;
+  justify-content: space-between;
+  font-size: .875rem;
+  line-height: 1.43;
+  color: var(--secondary);
+}
+.result-state { font-weight: 600; color: var(--text) }
+.result-state > span:not(.result-mark) { font-weight: 500; color: var(--secondary) }
+.result-mark { flex: none; width: 16px; height: 16px; color: var(--ok) }
+span.result-mark {
+  width: 9px;
+  height: 9px;
+  color: var(--accent-ink);
+  background: currentColor;
+}
+.result-state[data-phase="idle"], .result-state[data-phase="cancelled"] { color: var(--secondary) }
+.result-state[data-phase="cancelled"] .result-mark { color: inherit }
+.result-state[data-phase="idle"] .result-mark, .history-empty::before {
+  width: 10px;
+  height: 10px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  color: var(--muted);
+  background: transparent;
+}
+.result-state[data-phase="error"], .result-state[data-phase="error"] .result-mark { color: var(--error) }
+.result-elapsed { flex: 1 0 9rem; justify-content: flex-end }
+.result-elapsed progress { flex: 1; max-width: 10rem; height: 6px }
+
+.measurements .readings {
+  position: relative;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 16px 0;
+  padding: 16px 0;
+  border: none;
+  background: var(--inset);
+  border-radius: var(--radius-mark);
+}
+.instrument-readings::before, .instrument-readings::after {
+  content: "";
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border: solid var(--accent-ink);
+  pointer-events: none;
+}
+.instrument-readings::before { top: 0; left: 0; border-width: 2px 0 0 2px }
+.instrument-readings::after { bottom: 0; right: 0; border-width: 0 2px 2px 0 }
+.readings > div { min-width: 0; padding-inline: clamp(12px, 4cqw, 24px) }
+.readings > div + div, .rtt > div + div { border-left: 1px solid var(--line) }
+.readings dt {
+  color: var(--secondary);
+  font-size: .9375rem;
+  line-height: 1.35;
+  font-weight: 600;
+}
+.readings dt svg { flex: none; width: 18px; color: inherit }
+.readings [data-live="true"] dt { color: var(--accent-ink) }
+.readings dd { margin-top: 4px }
+.readings .value {
+  font-size: clamp(1.75rem, 7cqw, 2.5rem);
+  font-weight: 700;
+  letter-spacing: -.025em;
+  line-height: 1.1;
+  color: var(--text);
+}
+.readings .value[data-measured="true"] { min-width: min(5.4ch, 100%); text-align: right }
+.readings .unit { font-size: 1.125rem; font-weight: 500; color: var(--secondary) }
+.rtt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr);
+  margin-top: 16px;
+  padding-block: 16px;
+  border-block: 1px solid var(--line);
+  font-size: .875rem;
+  color: var(--secondary);
+}
+.rtt > div + div { padding-left: 20px }
+.rtt-values { display: flex; flex-wrap: wrap; gap: 0 16px }
+.rtt b { display: block; margin-top: 4px; font-size: 1rem; font-weight: 600; color: var(--text) }
+.measurements > p, .history > p { margin: 12px 0 0; color: var(--secondary) }
+:is(.measurements, .history) > .warning {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  color: var(--warn);
+  background: var(--warn-bg);
+  border-radius: var(--radius-control);
+  padding: 12px;
+  font-size: .875rem;
+  line-height: 1.45;
+  font-weight: 500;
+}
+:is(.measurements, .history) > .warning svg { flex: none; width: 18px; margin-top: 1px }
+.measurements > .table-scroll { margin-top: 20px }
+.measurements :is(td, th) { padding: 8px; vertical-align: middle }
+.measurements tbody th { color: var(--text); font-weight: 500 }
+.measurements caption { margin: 0 0 8px; text-align: left }
+
+@container measurements (max-width: 32rem) {
+  .readings .unit { font-size: 1rem }
+  .readings dt { font-size: .875rem }
+  .measurements :is(td, th) { font-size: .8125rem; padding: 8px 4px }
+}
+@container measurements (max-width: 25rem) {
+  .readings .value { line-height: 1.2 }
+  .readings .value[data-measured="true"] { min-width: 0; text-align: left }
+  .readings .unit { flex-basis: 100% }
+  .rtt { grid-template-columns: minmax(0, 1fr); gap: 12px }
+  .rtt > div + div { border: 0; padding-left: 0 }
+  .result-elapsed { flex-basis: 100% }
+  .result-elapsed progress { max-width: none }
+  .measurements :is(table, tbody, tr, caption) { display: block }
+  .measurements thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .measurements th, .measurements td { display: block; padding: 10px 8px }
+  .measurements th { background: var(--raised); font-weight: 600 }
+  .measurements td { display: flex; justify-content: space-between; text-align: right; gap: 8px }
+  .measurements td::before { content: attr(data-label); flex: none; color: var(--secondary); text-align: left }
+}
+@container measurements (max-width: 15rem) {
+  .measurements .readings { grid-template-columns: minmax(0, 1fr); gap: 16px }
+  .readings > div + div { border-left: 0 }
+  .readings .unit { flex-basis: auto }
+  .measurements td { flex-wrap: wrap }
+}
+@media (forced-colors: active) {
+  .result-mark { border: 2px solid CanvasText }
+  svg.result-mark { border: 0 }
+  .result-elapsed progress { appearance: auto }
+}

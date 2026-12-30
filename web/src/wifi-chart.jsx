@@ -2,24 +2,27 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { format } from './display.jsx'
 import { wifiSeries } from './wifi-series.js'
-import { directions, inspect, inspectionStops, metrics, radio, scale } from './wifi-chart-model.js'
+import { directions, inspect, inspectionStops, metrics, plotBounds, radio, scale, tickLabels, uploadDash } from './wifi-chart-model.js'
 import './wifi-chart.css'
 
 const phaseNames = { pause: 'Pause', latency: 'Idle RTT', warmup: 'Warm-up', starting: 'Connecting' }
-const number = n => Number(n.toPrecision(4)).toString()
 const timeLabel = n => +n.toFixed(2) + ' s'
 
-function Axis({ keys, low, high, x, side, top, height, label, ticks }) {
-  const left = side === 'left'
-  const edge = x(left ? 0 : 1) + (left ? -7 : 7)
-  const color = metrics[keys[0]].color
-  return <g class="wifi-axis">
-    <text x={edge} y={top - 11} text-anchor={left ? 'end' : 'start'} style={{ fill: color }}>{label}</text>
-    {Array.from({ length: ticks + 1 }, (_, i) =>
-      <text key={i} x={edge} y={top + height * (1 - i / ticks) + 4} text-anchor={left ? 'end' : 'start'}>
-        {number(low + (high - low) * i / ticks)}
-      </text>)}
-  </g>
+export function DirectionMark({ direction }) {
+  const dashed = direction === 'upload'
+  return <svg class="line-key" width="28" height="12" viewBox="0 0 28 12" aria-hidden="true">
+    <path d="M0 6H24" stroke="currentColor" stroke-width="2.5" stroke-dasharray={dashed ? uploadDash : undefined} />
+    {dashed ? <rect x="20" y="3" width="6" height="6" stroke="currentColor" stroke-width="2" fill="var(--surface)" />
+      : <circle cx="24" cy="6" r="3" fill="currentColor" />}
+  </svg>
+}
+
+function LegendItem({ metric }) {
+  const { name, mark } = metrics[metric]
+  return <>
+    {mark ? <span class="metric-mark" aria-hidden="true">{mark}</span> : <DirectionMark direction={metric} />}
+    <span>{name}</span>
+  </>
 }
 
 function Trace({ segment, x, y }) {
@@ -34,32 +37,63 @@ function Trace({ segment, x, y }) {
     ' L' + x(last.to) + ' ' + y(last.value) : path
   const cx = x(last.to), cy = y(last.value)
   return <g data-metric={metric} data-direction={direction} data-run={segment.run} fill="none" stroke={color}>
-    {dashed && <path d={d} stroke="white" stroke-width="4.5" stroke-dasharray="10 5" stroke-dashoffset="1" />}
-    <path d={d} stroke-width={rate ? 2.4 : 1.9} stroke-dasharray={dashed ? '8 7' : undefined} stroke-linejoin="round" />
-    {dashed ? <rect x={cx - 2.5} y={cy - 2.5} width="5" height="5" fill="white" stroke-width="1.8" />
-      : <circle cx={cx} cy={cy} r="2.5" fill={color} />}
+    {dashed && <path d={d} stroke="var(--surface)" stroke-width="5" stroke-dasharray="10 4" stroke-dashoffset="1" />}
+    <path d={d} stroke-width={rate ? 2.5 : 2} stroke-dasharray={dashed ? uploadDash : undefined} stroke-linejoin="round" />
+    {dashed ? <rect x={cx - 3} y={cy - 3} width="6" height="6" fill="var(--surface)" stroke-width="2" />
+      : <circle cx={cx} cy={cy} r="3" fill={color} stroke="none" />}
   </g>
 }
 
-function Panel({ segments, top, height, ticks, left, right, x, seconds }) {
-  const visible = segments.filter(s => left.includes(s.metric) || right.includes(s.metric))
-  const edge = t => x(t * seconds)
+function panel(segments, left, right, top, height, ticks) {
+  const axes = [left, right].map(keys => {
+    if (!keys.length) return null
+    const [low, high] = scale(segments, keys)
+    const y = v => top + height * (high - v) / (high - low)
+    return { keys, y, labels: tickLabels(low, high, ticks) }
+  })
+  return { axes, top, height, ticks }
+}
+
+function Panel({ data, segments, x, bounds }) {
+  const { top, height, ticks, axes } = data
+  const { left, right } = bounds
+  // Reserve the endpoints and only label radio traces where the letter fits.
+  const occupied = []
+  const traces = []
+  for (const axis of axes) {
+    if (!axis) continue
+    for (const segment of segments.filter(s => axis.keys.includes(s.metric))) {
+      const p = segment.points.at(-1)
+      const end = { x: x(p.to), y: axis.y(p.value) }
+      occupied.push(end)
+      traces.push({ segment, y: axis.y, end })
+    }
+  }
+  const tags = []
+  for (const { segment, end } of traces) {
+    const { mark } = metrics[segment.metric]
+    if (!mark || right - left < 150 || tags.some(t => t.metric === segment.metric)) continue
+    const tx = end.x - 12
+    if (tx < left + 8 || occupied.some(p => Math.abs(p.x - tx) < 11 && Math.abs(p.y - end.y) < 15)) continue
+    tags.push({ metric: segment.metric, x: tx, y: end.y, mark })
+    occupied.push({ x: tx, y: end.y })
+  }
   return <g>
     {Array.from({ length: ticks + 1 }, (_, i) => {
       const y = top + height * i / ticks
-      return <line key={i} x1={edge(0)} x2={edge(1)} y1={y} y2={y} stroke="#dce4f1" />
+      return <line key={i} x1={left} x2={right} y1={y} y2={y} stroke={i === ticks ? 'var(--edge)' : 'var(--line)'} />
     })}
-    {[left, right].map((keys, side) => {
-      if (!keys.length) return null
-      const [low, high] = scale(visible, keys)
-      const y = v => top + height * (high - v) / (high - low)
-      return <g key={side}>
-        <Axis keys={keys} low={low} high={high} x={edge} top={top} height={height} ticks={ticks}
-          label={metrics[keys[0]].unit} side={side ? 'right' : 'left'} />
-        {visible.filter(s => keys.includes(s.metric)).map((s, i) =>
-          <Trace key={i} segment={s} x={x} y={y} />)}
+    {axes.map((axis, i) => {
+      if (!axis) return null
+      const edge = i ? right + 7 : left - 7
+      return <g key={i} class="wifi-axis" text-anchor={i ? 'start' : 'end'}>
+        <text x={edge} y={top - 12}>{metrics[axis.keys[0]].unit}</text>
+        {axis.labels.map((label, j) =>
+          <text key={j} x={edge} y={top + height * (1 - j / ticks) + 4}>{label}</text>)}
       </g>
     })}
+    {traces.map(({ segment, y }, i) => <Trace key={i} segment={segment} x={x} y={y} />)}
+    {tags.map(tag => <text key={tag.metric} class="trace-tag" x={tag.x} y={tag.y + 4} text-anchor="middle">{tag.mark}</text>)}
   </g>
 }
 
@@ -68,13 +102,14 @@ function StageBand({ phases, x }) {
     {phases.map(({ phase, direction, run, from, to }, i) => {
       const width = x(to) - x(from)
       if (width <= 0) return null
-      const measuring = phase === 'running' && metrics[direction]
-      const color = measuring ? metrics[direction].color : '#74829e'
+      const measuring = phase === 'running' && directions.includes(direction)
       const name = measuring ? (direction === 'upload' ? '↑' : '↓') + run : phaseNames[phase]
       return <g key={i}>
-        <rect x={x(from)} y="5" width={width} height="15" rx="2" fill={color} opacity=".13" />
-        {name && width >= (measuring ? 17 : name.length * 7) &&
-          <text x={x(from) + width / 2} y="16" text-anchor="middle" style={{ fill: color }}>{name}</text>}
+        <rect x={x(from)} y="4" width={width} height="20" fill={measuring ? 'var(--inset)' : 'var(--hover)'} />
+        {measuring && <line x1={x(from)} x2={x(to)} y1="23" y2="23" stroke={metrics[direction].color}
+          stroke-width="2" stroke-dasharray={direction === 'upload' ? uploadDash : undefined} />}
+        {name && width >= name.length * 8 + 6 &&
+          <text x={x(from) + width / 2} y="18" text-anchor="middle">{name}</text>}
       </g>
     })}
   </g>
@@ -87,8 +122,9 @@ function readout(data, time, timeline, direction, enabled) {
     const text = []
     if (timeline && row.run) text.push('Run ' + row.run)
     if (row.phase && row.phase !== 'running') text.push(phaseNames[row.phase] || row.phase)
-    else if (directions.includes(row.direction)) {
-      text.push(metrics[row.direction].name + (enabled[row.direction] ? ' ' + format(row.mbps) + ' Mbps' : ''))
+    if (directions.includes(row.direction)) {
+      const rate = row.phase === 'running' && enabled[row.direction]
+      text.push(metrics[row.direction].name + (rate ? ' ' + format(row.mbps) + ' Mbps' : ''))
     }
     for (const key of radio) {
       if (!enabled[key]) continue
@@ -111,7 +147,7 @@ export function WiFiChart({ task }) {
   const latest = Math.max(1, task.run || 0, task.samples?.at(-1)?.run || 0)
   const run = Math.min(selectedRun ?? latest, latest)
   useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(200, entry.contentRect.width)))
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(160, entry.contentRect.width)))
     observer.observe(container.current)
     return () => observer.disconnect()
   }, [])
@@ -126,23 +162,29 @@ export function WiFiChart({ task }) {
   const right = visible.filter(k => ['rssi', 'noise'].includes(k))
   const extra = visible.includes('snr') || visible.includes('txRate')
   const main = !!(left.length || right.length || !extra)
-  const top = timeline ? 42 : 26
-  const secondaryTop = main ? top + 178 : top
-  const bottom = extra ? secondaryTop + (main ? 84 : 144) : top + 144
-  const x = t => 46 + (width - 92) * t / seconds
-  const columns = width < 350 ? 2 : 4
+  const top = timeline ? 52 : 28
+  const panels = []
+  if (main) panels.push(panel(segments, left, right, top, 144, 4))
+  if (extra) panels.push(panel(segments, enabled.snr ? ['snr'] : [], enabled.txRate ? ['txRate'] : [],
+    main ? top + 184 : top, main ? 84 : 144, main ? 2 : 4))
+  const bottom = panels.at(-1).top + panels.at(-1).height
+  const labels = side => panels.flatMap(p => p.axes[side]?.labels ?? [])
+  const bounds = plotBounds(width, seconds, labels(0), labels(1))
+  const x = t => bounds.left + (bounds.right - bounds.left) * t / seconds
   const stops = inspectionStops(segments)
   const index = Math.max(0, stops.findLastIndex(t => t <= time))
   const lines = readout(data, time, timeline, spec.direction, enabled)
-  const reading = time == null ? '' : [timeLabel(time), ...lines].join(' · ')
+  const stamp = (timeline ? '' : 'Run ' + run + ' · ') + timeLabel(time ?? 0)
+  const reading = time == null ? '' : [stamp, ...lines].join(' · ')
   function move(event) {
     const pos = event.clientX - event.currentTarget.getBoundingClientRect().left
     if (!stops.length || pos < x(0) - 3 || pos > x(seconds) + 3) return setTime(null)
-    const hovered = (pos - x(0)) / (width - 92) * seconds
+    const hovered = (pos - x(0)) / (bounds.right - bounds.left) * seconds
     const nearest = stops.reduce((a, b) => Math.abs(b - hovered) < Math.abs(a - hovered) ? b : a)
     setTime(Math.abs(x(nearest) - pos) <= 3 ? nearest : Math.max(0, Math.min(seconds, hovered)))
   }
-  return <figure class="speed-chart wifi-chart" ref={container} aria-label="Throughput over time">
+  return <figure class="speed-chart wifi-chart" ref={container} aria-label="Throughput over time"
+    style={{ '--axis-space': Math.max(bounds.left, width - bounds.right) + 'px' }}>
     <div class="wifi-toolbar">
       <div class="wifi-views" role="group" aria-label="Chart view">
         {['comparison', 'timeline'].map(key => <button type="button" key={key}
@@ -156,29 +198,30 @@ export function WiFiChart({ task }) {
     </div>
     <div class="wifi-metrics" role="group" aria-label="Visible metrics">
       {available.map(key => <button type="button" key={key} aria-pressed={!!enabled[key]}
-        style={{ '--line': metrics[key].color }} data-key={key}
+        style={{ '--trace': metrics[key].color }} data-key={key}
         onClick={() => setEnabled(prev => ({ ...prev, [key]: !prev[key] }))}>
-        {metrics[key].name}
+        <LegendItem metric={key} />
       </button>)}
+    </div>
+    <div class="print-chart-key">{timeline ? 'Timeline' : 'Comparison · Run ' + run}
+      {visible.map(key => <span key={key} style={{ '--trace': metrics[key].color }}><LegendItem metric={key} /></span>)}
     </div>
     <svg role="img" aria-label={timeline ? 'Timeline of all runs' : 'Run ' + run + ' throughput in Mbps over measured seconds'}
       viewBox={`0 0 ${width} ${bottom + 28}`} onPointerDown={move} onPointerMove={move}
       onPointerLeave={e => { if (e.pointerType !== 'touch') setTime(null) }}>
       {timeline && <StageBand phases={data.phases} x={x} />}
-      {main && <Panel {...{ segments, x, seconds, left, right, top }} height={144} ticks={4} />}
-      {extra && <Panel {...{ segments, x, seconds }} top={secondaryTop} height={main ? 84 : 144} ticks={main ? 2 : 4}
-        left={enabled.snr ? ['snr'] : []} right={enabled.txRate ? ['txRate'] : []} />}
-      {Array.from({ length: columns + 1 }, (_, i) => <text key={i} text-anchor="middle"
-        x={x(i / columns * seconds)} y={bottom + 19}>{timeLabel(i / columns * seconds)}</text>)}
-      {!segments.length && <text class="no-samples" text-anchor="middle" x={width / 2} y={top + 74}>
+      {panels.map((data, i) => <Panel key={i} data={data} segments={segments} x={x} bounds={bounds} />)}
+      {Array.from({ length: bounds.columns + 1 }, (_, i) => <text key={i} text-anchor="middle"
+        x={x(i / bounds.columns * seconds)} y={bottom + 20}>{timeLabel(i / bounds.columns * seconds)}</text>)}
+      {!segments.length && <text class="no-samples" text-anchor="middle" x={width / 2} y={top + 58}>
         {visible.length ? 'No samples yet' : 'Select a metric'}
       </text>}
-      {time != null && <line x1={x(time)} x2={x(time)} y1={top} y2={bottom} stroke="#536589" stroke-dasharray="3 3" />}
+      {time != null && <line class="plot-cursor" x1={x(time)} x2={x(time)} y1={top} y2={bottom} />}
     </svg>
     {segments.length > 0 && <input class="chart-cursor" type="range" aria-label="Inspect chart samples"
       min="0" max={stops.length - 1} value={index} aria-valuetext={reading || 'First sample'}
       onFocus={() => setTime(stops[0])} onBlur={() => setTime(null)}
       onInput={e => setTime(stops[e.target.value])} />}
-    <figcaption class={time > seconds / 2 ? 'left' : 'right'}>{time != null && <><b>{timeLabel(time)}</b>{lines.map((line, i) => <span key={i}>{line}</span>)}</>}</figcaption>
+    <figcaption class={time > seconds / 2 ? 'left' : 'right'}>{time != null && <><b>{stamp}</b>{lines.map((line, i) => <span key={i}>{line}</span>)}</>}</figcaption>
   </figure>
 }

@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
-  <defs>
-    <linearGradient id="blue" x2=".85" y2="1">
-      <stop stop-color="#3385ff"/>
-      <stop offset="1" stop-color="#5545eb"/>
-    </linearGradient>
-  </defs>
-  <rect width="40" height="40" rx="12" fill="url(#blue)"/>
-  <path d="M8 15q12-10 24 0M12.4 20q7.6-6.3 15.2 0M16.7 25q3.3-2.8 6.6 0" fill="none" stroke="white" stroke-linecap="round" stroke-width="3"/>
-  <circle cx="20" cy="29.6" r="1.8" fill="white"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="WiFi Test">
+  <rect width="100" height="100" fill="#BFFB0D"/>
+  <g fill="#0B0B0A">
+    <path d="M17 16H43Q45 16 45 18V22Q45 24 43 24H21V43Q21 45 19 45H14Q12 45 12 43V21Q12 16 17 16Z"/>
+    <path d="M83 85H56Q54 85 54 83V78Q54 76 56 76H79V57Q79 55 81 55H86Q88 55 88 57V80Q88 85 83 85Z"/>
+    <rect x="24.5" y="46.5" width="10" height="16" rx="5"/>
+    <rect x="38" y="31" width="10" height="41.5" rx="5"/>
+    <rect x="52" y="40.5" width="10" height="25" rx="5"/>
+    <rect x="65.5" y="47.5" width="10" height="14.5" rx="5"/>
+  </g>
 </svg>

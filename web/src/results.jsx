@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { active, comparable, localTime, receiverRow, summary } from './native.js'
 import { allHistoryIDs, historyPage, removeRecords, selectRecords } from './history.js'
 import { samplesCSV } from './sample-csv.js'
+import './measurements.css'
 import './history.css'
 import './wifi-report.css'
 import { directions } from './settings.js'
@@ -22,7 +23,7 @@ const categories = [
   ['phy', 'PHY'], ['band', 'Band'], ['channel', 'Channel'], ['width', 'Width', ' MHz'],
 ]
 const readings = [
-  ['rssi', 'RSSI', ' dBm'], ['noise', 'Noise', ' dBm'], ['snr', 'SNR', ' dB'], ['txRate', 'Tx link', ' Mbps'],
+  ['rssi', 'RSSI', ' dBm'], ['noise', 'Noise', ' dBm'], ['snr', 'SNR', ' dB'], ['txRate', 'Tx Link Rate', ' Mbps'],
 ]
 
 function RadioSummary({ report }) {
@@ -39,7 +40,8 @@ function RadioSummary({ report }) {
     </div>)}
     <div class="table-scroll">
       <table aria-label="Wi-Fi sample statistics">
-        <thead><tr><th>Metric</th><th>Min</th><th>Avg</th><th>Max</th><th>Samples</th></tr></thead>
+        <thead><tr><th scope="col">Metric</th><th scope="col">Min</th><th scope="col">Avg</th>
+          <th scope="col">Max</th><th scope="col">Samples</th></tr></thead>
         <tbody>{readings.map(([key, label, unit]) => {
           const stats = report[key]
           return <tr key={key}>
@@ -59,7 +61,7 @@ function Radio({ task, wifi, detail }) {
   const path = task.selfTest ? 'Local Self-Test' : task.path
   return <section class="radio" aria-label="Mac Wi-Fi environment">
     <div class="radio-heading">
-      <strong>Mac Wi-Fi environment</strong>
+      <h3>Mac Wi-Fi environment</h3>
       {path && <span>Test path · {path}</span>}
     </div>
     {detail && task.wifiReport?.sampleCount > 0 ? <RadioSummary report={task.wifiReport} /> :
@@ -92,11 +94,15 @@ function Latency({ task }) {
   const values = task.results?.filter(r => r.run === task.run) ?? []
   const ms = v => task.pathChanged || !Number.isFinite(v) ? '—' : format(v) + ' ms'
   return <div class="rtt">
-    <span>Idle RTT <b>{ms(task.idleMs)}</b></span>
-    <span>Loaded RTT{task.spec.runs > 1 && task.run ? ' · Run ' + task.run : ''} <b>
-      {task.spec.direction !== 'upload' && '↓ ' + ms(values.find(r => r.direction === 'download')?.loadedMs)}
-      {' '}{task.spec.direction !== 'download' && '↑ ' + ms(values.find(r => r.direction === 'upload')?.loadedMs)}
-    </b></span>
+    <div>Idle RTT <b>{ms(task.idleMs)}</b></div>
+    <div>Loaded RTT{task.spec.runs > 1 && task.run ? ' · Run ' + task.run : ''}
+      <div class="rtt-values">
+        {['download', 'upload'].filter(d => task.spec.direction === 'both' || d === task.spec.direction).map(d =>
+          <b key={d}><span class="result-sr">{directions[d]}</span>
+            <span aria-hidden="true">{d === 'download' ? '↓' : '↑'}</span> {ms(values.find(r => r.direction === d)?.loadedMs)}
+          </b>)}
+      </div>
+    </div>
   </div>
 }
 
@@ -107,8 +113,8 @@ function ResultTable({ task }) {
     <table>
       <caption>Receiver results{udp ? ' · ' + task.spec.bitrate + ' Mbps target' :
         task.spec.streams > 1 && ' · ' + task.spec.streams + ' TCP streams'}</caption>
-      <thead><tr><th>Run</th><th>Mbps</th>{task.spec.latency && <th>RTT (ms)</th>}
-        {udp && <><th>Lost / total</th><th>Jitter (ms)</th></>}</tr></thead>
+      <thead><tr><th scope="col">Run</th><th scope="col">Mbps</th>{task.spec.latency && <th scope="col">RTT (ms)</th>}
+        {udp && <><th scope="col">Lost / total</th><th scope="col">Jitter (ms)</th></>}</tr></thead>
       <tbody>{task.results.map(r => <tr key={r.run + r.direction}>
         <th scope="row">{r.run} {directions[r.direction]}</th>
         <td data-label="Mbps">{format(r.mbps)}</td>{task.spec.latency && <td data-label="RTT (ms)">{format(task.pathChanged ? null : r.loadedMs)}</td>}
@@ -120,35 +126,63 @@ function ResultTable({ task }) {
   </div>
 }
 
+function Warning({ children }) {
+  return <p class="warning">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+      <path d="M12 3 2 21h20L12 3ZM12 9v5m0 2v2" />
+    </svg>
+    <span>{children}</span>
+  </p>
+}
+
+function PhaseMark({ phase }) {
+  if (phase === 'complete') return <svg class="result-mark" aria-hidden="true" viewBox="0 0 24 24"
+    fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m4 12 5 5L20 6" />
+  </svg>
+  return <span aria-hidden="true" class="result-mark" />
+}
+
 export function Display({ task, offline, wifi, detail = false }) {
   const { phase, run, direction, elapsed, mbps, spec } = task
   const { values, complete } = summary(task)
   const reading = complete ? values : receiverRow(task, run || 1)
   const live = !offline && phase === 'running'
-  const status = offline ? 'Disconnected' : live ? (direction === 'download' ? 'Downloading' : 'Uploading')
+  const status = offline ? 'Disconnected' : live ? (direction === 'download' ? 'Downloading' : 'Uploading (sender)')
     : complete ? 'Receiver throughput' + (spec.runs > 1 ? ' · Median of 3 runs' : '')
     : phase === 'complete' ? 'Incomplete' : phases[phase]
+  const state = offline || (phase === 'complete' && !complete) ? 'error' : phase
+  const measuring = !offline && active(phase)
   return <div class="measurements">
     <div class="progress">
-      <span role="status">{status}</span>
-      {!offline && active(phase) && <>
-        {' · Run '}{run || 1} of {spec.runs}
-        {live && <><progress aria-label="Direction progress" value={elapsed ?? 0} max={spec.duration} />
-          {Math.floor(elapsed ?? 0)} / {spec.duration} s</>}
-        {phase === 'pause' && ' · 5 s pause'}
-        {phase === 'warmup' && direction && ' · ' + directions[direction]}
-      </>}
+      <span class="result-state" data-phase={state} role="status">
+        <PhaseMark phase={state} />{status}
+        {measuring && <span>Run {run || 1} of {spec.runs}
+          {phase === 'pause' && ' · 5 s pause'}
+          {phase === 'warmup' && direction && ' · ' + directions[direction]}
+        </span>}
+      </span>
+      {task.selfTest && !detail && <span class="record-local">Local Self-Test</span>}
+      {live && <span class="result-elapsed">
+        <progress aria-label="Direction progress" value={elapsed ?? 0} max={spec.duration} />
+        {Math.floor(elapsed ?? 0)} / {spec.duration} s
+      </span>}
       {phase === 'complete' && !complete && <span role="alert">Missing receiver results. Try again.</span>}
     </div>
-    <dl>
-      {['download', 'upload'].map(key => <div key={key} class={key}>
-        <dt><Icon name={key} />{directions[key]}</dt>
-        <dd>{format(reading[key] ?? (live && direction === key ? mbps : null))}<small>Mbps</small></dd>
-      </div>)}
+    {task.selfTest && detail && <Warning>Local Self-Test · Traffic bypasses Wi-Fi.</Warning>}
+    {task.pathChanged && <Warning>Network path changed. Latency and comparisons are unavailable.</Warning>}
+    <dl class={detail ? 'readings' : 'readings instrument-readings'}>
+      {['download', 'upload'].map(key => {
+        const current = live && direction === key && reading[key] == null
+        const speed = reading[key] ?? (current ? mbps : null)
+        return <div key={key} class={key} data-live={current}>
+          <dt><Icon name={key} />{directions[key]}</dt>
+          <dd><span class="value" data-measured={Number.isFinite(speed)}>{format(speed)}</span><small class="unit">Mbps</small></dd>
+        </div>
+      })}
     </dl>
     <SpeedChart task={task} spec={spec} samples={task.samples} run={run} native />
     <Latency task={task} />
-    {task.pathChanged && <p class="warning">Network path changed. Latency and comparisons are unavailable.</p>}
     {task.spec.latency && complete && !task.pathChanged && (task.idleMs == null || task.results.some(r => r.loadedMs == null)) &&
       <p>— indicates unavailable RTT. Check whether the server allows ping.</p>}
     {(detail || spec.protocol === 'udp' || spec.runs > 1) && <ResultTable task={task} />}
@@ -164,19 +198,24 @@ function Compare({ records }) {
     <p>{match ? 'Changes in Mbps from the first selected test.' :
       'Side by side only. Differences require completed tests with the same settings and path, excluding self-tests.'}</p>
     {match && <ComparisonChart key={records[0].id} records={records} />}
-    <div class="table-scroll">
+    <div class="table-scroll" role="region" aria-label="Saved test comparison" tabIndex={0}>
       <table>
-        <thead><tr><th>Saved</th><th>Test</th><th>Download (Mbps)</th><th>Upload (Mbps)</th></tr></thead>
+        <caption class="result-sr">Saved test results{match && ' and changes from test #1'}</caption>
+        <thead><tr><th scope="col">Saved</th><th scope="col">Test</th>
+          <th scope="col">Download (Mbps)</th><th scope="col">Upload (Mbps)</th></tr></thead>
         <tbody>{records.map((r, index) => {
           const { values } = summary(r)
           return <tr key={r.id}>
-            <th scope="row">{match && <b>#{index + 1} · </b>}{localTime(r.savedAt)}<br />{r.note || r.fileName}</th>
-            <td>{r.path} · {r.spec.address}:{r.spec.port}<br />
+            <th scope="row"><b>#{index + 1} · </b><time dateTime={r.savedAt}>{localTime(r.savedAt)}</time>
+              {match && !index && <small>Baseline</small>}
+              <small>{r.note || <code>{r.fileName}</code>}</small>
+            </th>
+            <td>{r.selfTest ? 'Local Self-Test' : r.path} · <code>{r.spec.address}:{r.spec.port}</code><br />
               {r.spec.protocol === 'udp' ? `UDP · ${r.spec.bitrate} Mbps target` : `TCP × ${r.spec.streams}`}
             </td>
             {['download', 'upload'].map(key => {
               const delta = values[key] - baseline[key]
-              return <td key={key}>{format(values[key])}
+              return <td key={key}><b>{format(values[key])}</b>
                 {match && r !== records[0] && Number.isFinite(delta) && <div>{delta > 0 && '+'}{delta.toFixed(2)}</div>}
                 {r.spec.protocol === 'udp' && r.results?.filter(row => row.direction === key).map(row =>
                   <small key={row.run}>Run {row.run} · {metric(row.lostPercent == null ? null : format(row.lostPercent), '%')} loss
@@ -193,19 +232,31 @@ function Compare({ records }) {
 function Record({ record, toggle, checked, compared, compare, limit, disabled, action }) {
   const [open, setOpen] = useState(false)
   const { spec, savedAt, note, selfTest, id, fileName } = record
-  const { values } = summary(record)
+  const { values, complete } = summary(record)
+  const phase = record.phase === 'complete' && !complete ? 'error' : record.phase
   const time = localTime(savedAt)
   return <div class="record">
-    <div class="record-row">
+    <div class="record-row" data-checked={checked}>
       <label class="compare-check"><input type="checkbox" aria-label={'Select ' + fileName} checked={checked}
         disabled={disabled} onChange={toggle} /></label>
       <div class="record-meta">
-        <b>{time} · {spec.protocol === 'udp' ? 'UDP' : 'TCP'} · {phases[record.phase]}</b>
-        <p>{selfTest && 'Self-test · '}{spec.address}:{spec.port} · ↓ {format(values.download)}　↑ {format(values.upload)} Mbps</p>
-        <p>{note}</p><code>{fileName}</code>
+        <div class="record-identity">
+          <time dateTime={savedAt}><span class="result-sr">Saved </span>{time}</time>
+          <span class="record-protocol">{spec.protocol === 'udp' ? 'UDP' : 'TCP'}</span>
+          <span class="result-state" data-phase={phase}><PhaseMark phase={phase} />{phases[phase]}</span>
+          {selfTest && <span class="record-local">Self-test</span>}
+        </div>
+        <div class="record-speeds">
+          {['download', 'upload'].map(key => <span key={key}>
+            <span class="result-sr">{directions[key]}</span>
+            <Icon name={key} /><b>{format(values[key])}</b> Mbps
+          </span>)}
+          <code>{spec.address}:{spec.port}</code>
+        </div>
+        {note && <p>{note}</p>}<code>{fileName}</code>
       </div>
       <div class="record-actions">
-        <button class="advanced" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Close' : 'View'}</button>
+        <button class="advanced" aria-expanded={open} aria-controls={open ? 'detail-' + id : undefined} onClick={() => setOpen(!open)}>{open ? 'Close' : 'View'}</button>
         <button class="advanced" aria-label={'Compare ' + fileName} aria-pressed={compared}
           disabled={disabled || (!compared && limit)} onClick={compare}>{compared ? '✓ Compare' : 'Compare'}</button>
         <button class="advanced" disabled={disabled} onClick={() => action('reveal', id)}>Show in Finder</button>
@@ -214,8 +265,8 @@ function Record({ record, toggle, checked, compared, compare, limit, disabled, a
         }}>Delete</button>
       </div>
     </div>
-    {open && <div class="record-detail">
-      <p>Started {localTime(record.startedAt)} · {spec.duration} s per direction · {spec.warmup} s warm-up</p>
+    {open && <div class="record-detail" id={'detail-' + id}>
+      <p>Started <time dateTime={record.startedAt}>{localTime(record.startedAt)}</time> · {spec.duration} s per direction · {spec.warmup} s warm-up</p>
       {record.error && <p role="alert">{record.error}</p>}
       <Display task={record} wifi={record.wifi} detail />
       <div class="record-exports">
@@ -311,10 +362,15 @@ export function History({ engine, refresh }) {
     })
   }
 
-  return <section class="history">
+  return <section class="history" aria-label="Test history">
     <div class="title">
       <h2>Test history</h2>
       <button class="advanced" disabled={busy} onClick={() => run(() => show([]))}>Refresh</button>
+      {more && <nav aria-label="History pages">
+        <button class="advanced" disabled={busy || !trail.length} onClick={() => run(() => show(trail.slice(0, -1)))}>Previous</button>
+        <span aria-live="polite">Page {trail.length + 1}</span>
+        <button class="advanced" disabled={busy || !next} onClick={() => run(() => show([...trail, next]))}>Next</button>
+      </nav>}
     </div>
     {(records.length > 0 || more || selected.size > 0) && <div class="history-tools">
       <div>
@@ -322,24 +378,19 @@ export function History({ engine, refresh }) {
           ref={node => { if (node) node.indeterminate = count > 0 && !full }}
           onChange={e => select(records, e.currentTarget.checked)} />Select page</label>
         {full && more && !across && <button class="advanced" disabled={busy} onClick={selectAll}>Select all pages</button>}
-        {across && selected.size > 0 && <span>{selected.size} selected across pages</span>}
-        {selected.size > 0 && <>
+        {selected.size > 0 && <div class="selection-actions">
+          <span role="status">{selected.size} selected {across ? 'across pages' : 'on this page'}</span>
           <button class="advanced danger" disabled={busy} onClick={() => action('remove')}>Delete selected ({selected.size})</button>
           <button class="advanced" disabled={busy} onClick={() => setSelection(emptySelection)}>Clear selection</button>
-        </>}
-        {!!chosen.length && <button class="advanced" onClick={() => setChosen([])}>Clear comparison ({chosen.length})</button>}
+        </div>}
+        {!!chosen.length && <button class="advanced clear-comparison" onClick={() => setChosen([])}>Clear comparison ({chosen.length})</button>}
       </div>
-      {more && <nav aria-label="History pages">
-        <button class="advanced" disabled={busy || !trail.length} onClick={() => run(() => show(trail.slice(0, -1)))}>Previous</button>
-        <span aria-live="polite">Page {trail.length + 1}</span>
-        <button class="advanced" disabled={busy || !next} onClick={() => run(() => show([...trail, next]))}>Next</button>
-      </nav>}
     </div>}
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert">{error}</p>}
-    {skipped > 0 && <p class="warning">Skipped {skipped} unreadable files.</p>}
+    {skipped > 0 && <Warning>Skipped {skipped} unreadable files.</Warning>}
     {chosen.length > 1 && <Compare records={chosen} />}
-    {!records.length && !error && <p>{busy ? 'Loading…' : more ? 'No readable tests on this page.' : 'No saved tests yet.'}</p>}
+    {!records.length && !error && <p class="history-empty" role="status">{busy ? 'Loading…' : more ? 'No readable tests on this page.' : 'No saved tests yet.'}</p>}
     {records.map(record => {
       const compared = chosen.some(r => r.id === record.id)
       return <Record key={record.id} record={record} action={action} checked={selected.has(record.id)}

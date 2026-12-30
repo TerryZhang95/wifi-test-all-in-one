@@ -4,6 +4,10 @@ Measure TCP and UDP throughput between two Macs with native iPerf3, or let visit
 
 > **Use only on a trusted local network.** Anyone who can reach the iPerf3 server or browser quick test can start a test without signing in. Keep these ports off the public internet and stop sharing when you finish.
 
+## Frontend design
+
+Both dashboards use [03 Sample Gate](docs/frontend-design-system.md). The header switches between the default dark theme and a light theme. The browser remembers this choice for the current origin when storage is available. See the [frontend plan](docs/frontend-plan.md) and [contributor instructions](web/AGENTS.md) for implementation and review.
+
 ## Install the Mac preview
 
 Use the arm64 `.pkg` on an Apple Silicon Mac with macOS 12 or later. Check the supplied SHA-256 manifest before opening the installer. This private preview has an ad hoc signed app and engine. The installer has no Developer ID signature or notarization, so macOS may block it. Quit WiFi Test before upgrading. To remove the app, quit it and move **WiFi Test** from Applications to Trash.

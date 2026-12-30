@@ -1,19 +1,43 @@
-.profile-picker { display: flex; align-items: center; gap: 8px; min-width: 0 }
-.profile-picker > select { min-width: 0; flex: 1 }
-.profile-picker > button { flex: none; border-radius: 10px }
-.profile-picker > button:only-of-type:first-child { width: 100% }
+.profile-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+.profile-picker > button:first-child,
+.profile-picker > :is(.profile-feedback, p) { grid-column: 1 / -1 }
+.profile-picker > button { padding-inline: var(--space-3) }
 .profile-dialog { text-align: left }
-.profile-create, .profile-entry { display: flex; gap: 8px; align-items: center; padding: 14px 20px }
-.profile-create { align-items: end }
-.profile-create label, .profile-entry > div { flex: 1; min-width: 0 }
-.profile-entry { border-top: 1px solid #e4eaf6 }
-.profile-entry span { display: block; margin-top: 4px; font-size: 13px; color: #485878 }
-.profile-dialog button { font-size: 14px; flex: none; padding: 0 12px }
-.profile-dialog .danger { color: #b72b2b }
-.profile-dialog [role=alert] { margin: 8px 20px 16px }
-@media (max-width: 480px) {
-  .profile-create, .profile-entry { padding: 12px 16px }
-  .profile-dialog button { padding: 0 8px }
-  .profile-entry { flex-wrap: wrap }
-  .profile-entry > div { flex-basis: 100% }
+.profile-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--space-6) env(safe-area-inset-bottom);
+}
+.profile-create {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  padding-block: var(--space-4);
+}
+.profile-create label { flex: 1 1 10rem }
+.profile-create button { min-height: var(--target); border-radius: var(--radius-control) }
+.profile-body p { margin-bottom: var(--space-3) }
+.profile-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  padding-block: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+.profile-entry span, .profile-feedback { font-size: .8125rem; line-height: 1.54; color: var(--secondary) }
+.profile-entry > div { display: flex; gap: var(--space-3); margin-top: var(--space-2); flex-wrap: wrap }
+.profile-entry > div button { padding-inline: var(--space-3) }
+.profile-body p:empty, .profile-feedback:empty { display: none }
+@container (max-width: 19rem) {
+  .profile-picker { grid-template-columns: minmax(0, 1fr) }
+}
+@media (max-width: 520px) {
+  .profile-body { padding-inline: var(--space-4) }
 }

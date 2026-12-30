@@ -1,13 +1,14 @@
 /** @jsxImportSource preact */
 import { render } from 'preact'
+import './style.css'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { SpeedChart } from './chart.jsx'
 import { Icon, format } from './display.jsx'
 import { Advanced } from './advanced.jsx'
 import { defaults } from './settings.js'
 import { medians } from './measure.js'
-import logo from './wifi.svg'
-import './style.css'
+import { AppHeader } from './header.jsx'
+import './quick.css'
 
 const labels = { download: 'Download', upload: 'Upload', latency: 'Latency', jitter: 'Jitter' }
 const phases = { idle: 'Ready', latency: 'Testing latency', download: 'Downloading', upload: 'Uploading',
@@ -33,13 +34,13 @@ function Timing({ state, settings }) {
 }
 
 function History({ rows }) {
-  return <table>
+  return <div class="table-scroll" role="region" tabIndex="0" aria-label="Completed runs"><table>
     <caption>Completed runs</caption>
     <thead><tr><th>Run</th>{Object.entries(labels).map(([key, label]) =>
       <th key={key}>{label}<br />{key === 'download' || key === 'upload' ? 'Mbps' : 'ms'}</th>)}</tr></thead>
     <tbody>{rows.map((row, i) => <tr key={i}><th scope="row">{i + 1}</th>
       {Object.keys(labels).map(key => <td key={key}>{format(row[key])}</td>)}</tr>)}</tbody>
-  </table>
+  </table></div>
 }
 
 function App() {
@@ -48,6 +49,7 @@ function App() {
   const [editing, setEditing] = useState(false)
   const [state, setState] = useState({ phase: 'idle' })
   const worker = useRef(null)
+  const advanced = useRef(null)
   const { phase, results = {}, message, rows = [] } = state
   const running = ['latency', 'download', 'upload', 'pause'].includes(phase)
   const summary = !running && settings.runs > 1 && rows.length > 0
@@ -104,29 +106,30 @@ function App() {
 
   const action = running ? 'Cancel' : phase === 'idle' ? 'Start' : phase === 'complete' ? 'Test again' : 'Retry'
   return <>
-    <header>
-      <h1><img src={logo} width="40" height="40" alt="" />WiFi Test</h1>
+    <AppHeader>
       <div class="server"><Icon name="server" />{location.host}</div>
-      <button class="advanced" disabled={running} aria-haspopup="dialog" onClick={() => setEditing(true)}>
+      <button ref={advanced} class="advanced" disabled={running} aria-haspopup="dialog" onClick={() => setEditing(true)}>
         <Icon name="settings" />Advanced
       </button>
-    </header>
-    {editing && <Advanced settings={settings} close={() => setEditing(false)} apply={next => {
+    </AppHeader>
+    {editing && <Advanced settings={settings} close={() => { setEditing(false); advanced.current?.focus() }} apply={next => {
       setSettings(next)
       if (next !== settings) { setState({ phase: 'idle' }); setSamples([]) }
     }} />}
-    <article>
-      <div class="quick-speed">
+    <article class="quick-panel">
+      <div class="quick-speed" data-phase={phase}>
         <span role="status">{status}</span>
-        <div>{format(speed)}<small>Mbps</small></div>
+        <div class="quick-reading"><span>{format(speed)}</span><small>Mbps</small></div>
       </div>
       <SpeedChart spec={settings} samples={samples} run={state.run} />
-      <button onClick={running ? () => stop({ phase: 'cancelled' }) : start}>
+      <button class={running ? 'quick-action' : 'quick-action primary'} onClick={running ? () => stop({ phase: 'cancelled' }) : start}>
         <Icon name={running ? 'cancel' : phase === 'idle' ? 'play' : 'retry'} />{action}
       </button>
-      {running && <Timing state={state} settings={settings} />}
-      {message && <p role="alert">{message}</p>}
-      {summary && <div class="timing">Median of {rows.length} completed {rows.length === 1 ? 'run' : 'runs'}</div>}
+      <div class="quick-feedback">
+        {running && <Timing state={state} settings={settings} />}
+        {message && <p role="alert">{message}</p>}
+        {summary && <div class="timing">Median of {rows.length} completed {rows.length === 1 ? 'run' : 'runs'}</div>}
+      </div>
       <dl>
         {Object.entries(labels).map(([name, label]) => <div key={name} class={name}>
           <dt><Icon name={name} />{label}</dt>
@@ -148,5 +151,6 @@ if (location.pathname === '/native') {
     render(<Native />, root)
   }).catch(() => { root.textContent = 'Cannot open native controls. Reopen WiFi Test from the Mac app.' })
 } else {
+  root.classList.add('quick')
   render(<App />, root)
 }
