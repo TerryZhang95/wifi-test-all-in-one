@@ -1,27 +1,35 @@
 # WiFi Test All-in-One
 
-Run a small Go server on a computer and open its local URL on a phone or laptop. A single browser test measures HTTP download, upload, latency, and jitter over the local network.
+Measure TCP throughput between two Macs with native iPerf3, or let visitors open a browser-only HTTP test. The Apple Silicon app includes iPerf3 and serves its own web interface. No internet connection, extra command-line tools or account are needed to run a test.
 
-## Desktop preview
+## Install the Mac preview
 
-Install the server only on the computer running the test. Other devices use a browser. These preview installers have no publisher signature or notarization. Your OS may block them or ask for confirmation. Use a trusted source and compare the SHA-256 checksum with the supplied manifest.
+Use the arm64 `.pkg` on an Apple Silicon Mac with macOS 12 or later. Check the supplied SHA-256 manifest before opening the installer. This private preview has an ad hoc signed app and engine. The installer has no Developer ID signature or notarization, so macOS may block it. Quit WiFi Test before upgrading. To remove the app, quit it and move **WiFi Test** from Applications to Trash.
 
-| Server | Install | Remove |
-| --- | --- | --- |
-| macOS, Apple Silicon or Intel | Open the universal `.pkg`, then launch **WiFi Test** in Applications. | Quit the app and move it from Applications to Trash. |
-| Windows x64 | Open `Setup.exe`, then launch **WiFi Test** from Start. It installs for the current user. | Close the window and uninstall **WiFi Test** from Installed apps. |
+Open **WiFi Test** from Applications. It opens a dashboard on this Mac only. The native engine is idle until you start a test or choose to listen. Closing the browser tab leaves the task running. Use **Open browser** to reconnect. **Stop dashboard** or quitting the app ends the task. The app does not change firewall settings or install a background service.
 
-Launch on a trusted LAN. The app starts the server on TCP port 8080 and opens a local browser page. Copy a LAN address from the window to use on your phone. The local address 127.0.0.1 works only on the server computer. **Stop Server** or closing the window ends all tests. Use **Start Server** to resume. If port 8080 is occupied, stop the other server or use the CLI with a different port.
+## Run a native test
 
-The app does not configure firewall rules, start at login or install a system service. Quit before upgrading. See [local packaging](packaging/README.md) for build and validation steps.
+1. Connect one Mac to your access point with Ethernet. Choose **Allow connections** in the dashboard. Select the Ethernet IPv4 address, verify the port (default 5201) and press **Start server**. Copy the address and port. Use a trusted LAN because the standard iPerf3 server accepts unauthenticated tests from other devices that can reach it.
+2. On the Mac you want to measure, connect to Wi-Fi and disconnect any competing wired route. Choose **Test this Mac**, paste the server address and add an optional location note. The address must be an IPv4 address on a directly connected network. A local address runs a self-test that bypasses Wi-Fi.
+3. Choose **Start test**. The default is a one-second warm-up and ten measured seconds per direction, download first. Tests can transfer several gigabytes. The client starts both directions. You can also use a standard iPerf3 peer in either role.
+4. Open **Recent tests** to inspect each completed run and export JSON. Up to 20 tests are kept in this browser tab. Exported data includes the address and any location note. The browser remembers the last successful target. Use **Test again** to repeat the settings.
 
-## Quick start on macOS
+**Settings** controls direction, one or three TCP streams, duration (5, 10 or 30 seconds), warm-up (0 or 1 second) and one or three runs. Repetitions include a five-second pause. The final Mbps reading comes from the receiver summary. Three runs show the median for each direction. The dial tops out at 2,500 Mbps, while the number shows the measured rate. Live samples and the browser test's HTTP timing metrics are separate.
 
-Choose one of the two Terminal workflows below. This private preview has no published release yet. If you do not already have a binary, use [the source build](#build-from-source).
+The server returns to listening between tests and stops after ten idle minutes. **Stop server** closes it immediately. If the port is busy, choose another port from 1024 to 65535 on both devices. If a connection fails, check the selected interface, firewall and access point's client isolation. See [native controls and self-test](docs/native.md) for local checks and [packaging](packaging/README.md) for a source build.
+
+## Share a browser quick test
+
+In the Mac window, choose **Stop dashboard**, select **Browser quick test**, then **Start sharing**. Open a displayed LAN address on the visiting device. Only this mode exposes the HTTP measurement service on port 8080. The guest page measures HTTP download, upload, latency and jitter. It cannot start native tasks. Choose **Stop sharing** before switching back to **Native iPerf3**.
+
+## Browser server from Terminal
+
+For a standalone HTTP server, use the console binary or the source build below. The Mac app above includes native controls. The console binary only serves the browser test.
 
 ### Install an existing binary
 
-Open Terminal in the directory containing the supplied `wifi-test` executable. Run `uname -m` to check your architecture. Use the macOS arm64 build for Apple Silicon or the macOS amd64 build for Intel (`x86_64`). You do not need Go, Node.js, or administrator access.
+Open Terminal in the directory containing the supplied `wifi-test` executable. Use the macOS arm64 build on Apple Silicon. You do not need Go, Node.js, or administrator access.
 
 ```sh
 mkdir -p "$HOME/.local/bin"
@@ -42,7 +50,7 @@ gh repo clone TerryZhang95/wifi-test-all-in-one
 cd wifi-test-all-in-one
 ```
 
-Build from the repository root on either Apple Silicon or Intel. The frontend build creates `web/dist`, which Go embeds in the executable.
+Build from the repository root. The frontend build creates `web/dist`, which Go embeds in the executable.
 
 ```sh
 npm ci --prefix web
@@ -55,7 +63,7 @@ go build -trimpath -o wifi-test .
 
 To install this build for your user account, stop the server with Ctrl+C and follow [the binary installation steps](#install-an-existing-binary) from the repository root. Rebuild both the frontend and executable after switching commits, including server-only updates. Use `--version` for the [numeric version](docs/versioning.md) and `--revision` for the full Git commit. A running server returns both fields at `/api/info`.
 
-## Run a test
+## Run a browser test
 
 1. Connect the server to your access point by Ethernet if possible. Use a trusted LAN with client isolation disabled.
 2. Keep the server running in Terminal. Allow LAN access if your firewall prompts you.
@@ -66,7 +74,7 @@ There is no login or TLS. Avoid running on an untrusted network or exposing the 
 
 Download and upload are relative to the browser. Results include browser, server, and network overhead. Jitter describes variation in HTTP round-trip times. A loopback check does not measure Wi-Fi. If both devices use Wi-Fi, they can share airtime.
 
-## Advanced measurements
+## Advanced browser measurements
 
 Choose **Advanced** next to the server address, adjust the test, then choose **Apply**. The settings last until you reload the page. **Cancel** discards edits. **Restore defaults** takes effect after **Apply**.
 
