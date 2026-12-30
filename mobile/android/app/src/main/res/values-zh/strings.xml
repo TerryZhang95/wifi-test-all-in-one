@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">WiFi Test</string>
+    <string name="loading">正在打开 WiFi Test…</string>
+    <string name="failed">无法打开本机控制面板。</string>
+    <string name="retry">重试</string>
+    <string name="export_error">无法保存文件，请尝试其他位置。</string>
+    <string name="saved">文件已保存</string>
+</resources>

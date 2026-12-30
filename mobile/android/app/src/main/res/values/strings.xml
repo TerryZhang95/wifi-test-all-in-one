@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">WiFi Test</string>
+    <string name="loading">Opening WiFi Test…</string>
+    <string name="failed">Could not open the local dashboard.</string>
+    <string name="retry">Retry</string>
+    <string name="export_error">Could not save this file. Try another destination.</string>
+    <string name="saved">File saved</string>
+</resources>
