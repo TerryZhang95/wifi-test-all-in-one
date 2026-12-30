@@ -27,3 +27,14 @@ export function plot(spec, samples, run) {
   const ceiling = Math.ceil((peak || 100) / (step * 4)) * step * 4
   return { segments, seconds: offset, ceiling }
 }
+
+// Compare the same measured direction and run on a common scale. Keep the
+// record index even when a test has no intervals in this part of the run.
+export function overlay(records, direction, run) {
+  const series = records.map(({ spec, samples }) => plot({ ...spec, direction }, samples ?? [], run))
+  return {
+    seconds: Math.max(...series.map(s => s.seconds)),
+    ceiling: Math.max(...series.map(s => s.segments.length ? s.ceiling : 0)) || 100,
+    segments: series.flatMap((s, index) => s.segments.map(segment => ({ ...segment, index }))),
+  }
+}
