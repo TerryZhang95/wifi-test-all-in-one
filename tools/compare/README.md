@@ -1,6 +1,6 @@
 # Local arm64 comparison environment
 
-[Classic client comparison](classic.md) · [Run with identical clients](classic-run.md)
+[Comparison runbook](runbook.md) · [Archived Classic client results](classic.md)
 
 Use Docker Desktop with a native Linux arm64 engine and Docker Compose v2 or later. Run from the repository root. Supply a trusted, executable, statically linked Linux arm64 server with its matching web bundle. Record the source revision and binary checksum for each comparison. These commands build the checked-out revision locally.
 

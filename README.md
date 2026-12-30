@@ -6,13 +6,13 @@ Measure TCP and UDP throughput between two Macs with native iPerf3, or let visit
 
 ## 简体中文 / English
 
-在 Mac 窗口左下角点击 **中文**，再点 **启动控制面板**。网页右上角也可随时点击 **中文** 或 **English**。切换语言不会中断测速或启动服务。详见[中文版使用说明及验收计划](docs/mac-chinese-plan.md)。
+在 Mac 窗口左下角点击 **中文**，再点 **启动控制面板**。网页右上角也可随时点击 **中文** 或 **English**。切换语言不会中断测速或启动服务。详见[中文使用说明](docs/mac-chinese-plan.md#使用方式)。
 
 The Mac launcher and both dashboards support English and Simplified Chinese. The launcher follows macOS until you choose a language. When you open a new local page from the launcher, its explicit choice takes precedence. Other browsers start in their preferred language and remember your selection for each site when storage is available. Switching the launcher language leaves open tabs unchanged.
 
 ## Frontend design
 
-Both dashboards use [03 Sample Gate](docs/frontend-design-system.md). The header switches between the default dark theme and a light theme. The browser remembers this choice for the current origin when storage is available. The [shared app icon](assets/brand/README.md) is available for other apps. See the [frontend plan](docs/frontend-plan.md) and [contributor instructions](web/AGENTS.md) for implementation and review.
+Both dashboards use [03 Sample Gate](docs/frontend-design-system.md). The header switches between the default dark theme and a light theme. The browser remembers this choice for the current origin when storage is available. The [shared app icon](assets/brand/README.md) is available for other apps. See the [frontend plan](docs/frontend-plan.md) and [client test cases](docs/mac-client-test-plan.md) for implementation and review.
 
 ## Install the Mac preview
 
