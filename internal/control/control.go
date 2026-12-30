@@ -12,12 +12,13 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
-	"slices"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/TerryZhang95/wifi-test-all-in-one/internal/iperf"
+	"github.com/TerryZhang95/wifi-test-all-in-one/internal/network"
 	"github.com/TerryZhang95/wifi-test-all-in-one/internal/version"
 )
 
@@ -70,7 +71,11 @@ type controller struct {
 	// Pair a snapshot with the local-address decision made at launch, even
 	// if this Mac changes networks after a test has finished.
 	mu                         sync.Mutex
-	selfTest                   bool
+	current                    snapshot
+	history                    *history
+	timer                      *time.Timer
+	publisher                  *network.Publisher
+	discovery                  discovery
 	host, token, engineVersion string
 	build                      version.Info
 	engine                     *iperf.Manager
@@ -79,8 +84,9 @@ type controller struct {
 
 // New requires a listener already bound to 127.0.0.1. Start a new session on
 // each launch so a previous browser tab cannot replay its control credentials.
-func New(host string, root fs.FS, engine *iperf.Manager, engineVersion string) *http.Server {
-	c := &controller{host: host, token: rand.Text(), build: version.Read(root), engine: engine, engineVersion: engineVersion, local: interfaces}
+func New(host string, root fs.FS, engine *iperf.Manager, engineVersion string) (*http.Server, func()) {
+	c := &controller{host: host, token: rand.Text(), build: version.Read(root), engine: engine, engineVersion: engineVersion, local: interfaces, history: newHistory()}
+	engine.SetOnFinish(c.finish)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/native/", c.handle)
 	files := http.FileServerFS(root)
@@ -104,7 +110,7 @@ func New(host string, root fs.FS, engine *iperf.Manager, engineVersion string) *
 			}
 			mux.ServeHTTP(w, r)
 		}),
-	}
+	}, c.discovery.close
 }
 
 func respond(w http.ResponseWriter, status int, v any) {
@@ -128,18 +134,13 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
-type snapshot struct {
-	iperf.Snapshot
-	SelfTest bool `json:"selfTest"`
-}
-
 func (c *controller) handle(w http.ResponseWriter, r *http.Request) {
 	action := strings.TrimPrefix(r.URL.Path, "/api/native/")
 	method := http.MethodGet
 	switch action {
-	case "start", "cancel":
+	case "start", "cancel", "delete", "reveal", "browse":
 		method = http.MethodPost
-	case "info", "status":
+	case "info", "status", "history", "network", "peers":
 	default:
 		fail(w, 404, "Unknown control endpoint.")
 		return
@@ -168,22 +169,20 @@ func (c *controller) handle(w http.ResponseWriter, r *http.Request) {
 			fail(w, 503, "iPerf3 is unavailable.")
 			return
 		}
-		var spec iperf.Spec
+		var spec startRequest
 		if !readJSON(w, r, &spec) {
 			return
 		}
 		interfaces := c.local()
-		if !allowed(spec, interfaces) {
+		if !allowed(spec.Spec, interfaces) {
 			fail(w, 400, "Choose a local interface or enter an IPv4 address on a directly connected network.")
 			return
 		}
-		c.mu.Lock()
-		snap, err := c.engine.Start(spec)
-		if err == nil {
-			c.selfTest = spec.Role == "client" && slices.ContainsFunc(interfaces, func(ep endpoint) bool { return ep.Address == spec.Address })
+		if utf8.RuneCountInString(spec.Note) > 240 || (spec.Role == "client" && spec.Advertise) || (spec.Role == "server" && (spec.Note != "" || spec.Advertise && spec.Address == "127.0.0.1")) {
+			fail(w, 400, "Check the note or discovery settings.")
+			return
 		}
-		self := c.selfTest
-		c.mu.Unlock()
+		snap, err := c.start(spec, interfaces)
 		if errors.Is(err, iperf.ErrBusy) {
 			fail(w, 409, "A test is already active. Stop it before starting another.")
 			return
@@ -192,7 +191,7 @@ func (c *controller) handle(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "Unsupported test settings. Check the address, port and options.")
 			return
 		}
-		respond(w, 200, snapshot{snap, self})
+		respond(w, 200, snap)
 		return
 	case "cancel":
 		var req struct {
@@ -205,9 +204,54 @@ func (c *controller) handle(w http.ResponseWriter, r *http.Request) {
 			fail(w, 409, "This test is no longer active.")
 			return
 		}
+	case "history":
+		result, err := c.history.list(r.URL.Query().Get("before"))
+		if err != nil {
+			fail(w, 409, "Could not read history. Refresh and try again.")
+			return
+		}
+		respond(w, 200, result)
+		return
+	case "delete", "reveal":
+		var req struct {
+			ID string `json:"id"`
+		}
+		if !readJSON(w, r, &req) {
+			return
+		}
+		if err := c.history.apply(action, req.ID); err != nil {
+			fail(w, 409, "Could not access this result. Refresh history or check file permissions.")
+			return
+		}
+		respond(w, 200, map[string]bool{"ok": true})
+		return
+	case "network":
+		address := r.URL.Query().Get("address")
+		if address != "" && !allowed(iperf.Spec{Role: "client", Address: address}, c.local()) {
+			fail(w, 400, "Choose a directly connected IPv4 address.")
+			return
+		}
+		respond(w, 200, network.Inspect(address, ""))
+		return
+	case "browse":
+		var req struct {
+			Enabled bool `json:"enabled"`
+		}
+		if !readJSON(w, r, &req) {
+			return
+		}
+		if err := c.discovery.enable(req.Enabled); err != nil {
+			fail(w, 409, discoveryUnavailable)
+			return
+		}
+		respond(w, 200, map[string]bool{"ok": true})
+		return
+	case "peers":
+		respond(w, 200, c.discovery.peers(c.local()))
+		return
 	}
 	c.mu.Lock()
-	state := snapshot{c.engine.Snapshot(), c.selfTest}
+	state := c.enrich(c.engine.Snapshot())
 	c.mu.Unlock()
 	respond(w, 200, state)
 }
