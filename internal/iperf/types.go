@@ -18,26 +18,51 @@ type Spec struct {
 	Duration  int    `json:"duration"`
 	Warmup    int    `json:"warmup"`
 	Runs      int    `json:"runs"`
+	Protocol  string `json:"protocol,omitempty"`
+	Bitrate   int    `json:"bitrate,omitempty"` // UDP target in decimal Mbps
+	Latency   bool   `json:"latency"`
 }
 
 type Snapshot struct {
-	ID        string   `json:"id"`
-	Seq       uint64   `json:"seq"`
-	Spec      Spec     `json:"spec"`
-	Phase     string   `json:"phase"`
-	Run       int      `json:"run"`
-	Direction string   `json:"direction"`
-	Elapsed   float64  `json:"elapsed"`
-	Mbps      *float64 `json:"mbps"`
-	Results   []Result `json:"results"`
-	Error     string   `json:"error"`
-	Peer      string   `json:"peer"`
+	ID           string   `json:"id"`
+	Seq          uint64   `json:"seq"`
+	Spec         Spec     `json:"spec"`
+	Phase        string   `json:"phase"`
+	Run          int      `json:"run"`
+	Direction    string   `json:"direction"`
+	Elapsed      float64  `json:"elapsed"`
+	Mbps         *float64 `json:"mbps"`
+	Results      []Result `json:"results"`
+	Error        string   `json:"error"`
+	Peer         string   `json:"peer"`
+	Samples      []Sample `json:"samples"`
+	LocalAddress string   `json:"localAddress,omitempty"`
+	PathChanged  bool     `json:"pathChanged"`
+	IdleMs       *float64 `json:"idleMs,omitempty"`
+	IdleReplies  int      `json:"idleReplies,omitempty"`
+}
+
+// Sample times come from the engine and reset for each measured direction.
+type Sample struct {
+	Run       int     `json:"run"`
+	Direction string  `json:"direction"`
+	Start     float64 `json:"start"`
+	End       float64 `json:"end"`
+	Mbps      float64 `json:"mbps"`
+	Sender    bool    `json:"sender"`
 }
 
 type Result struct {
-	Run       int     `json:"run"`
-	Direction string  `json:"direction"`
-	Mbps      float64 `json:"mbps"`
-	Seconds   float64 `json:"seconds"`
-	Bytes     int64   `json:"bytes"`
+	Run           int      `json:"run"`
+	Direction     string   `json:"direction"`
+	Mbps          float64  `json:"mbps"`
+	Seconds       float64  `json:"seconds"`
+	Bytes         int64    `json:"bytes"`
+	LoadedMs      *float64 `json:"loadedMs,omitempty"`
+	LoadedReplies int      `json:"loadedReplies,omitempty"`
+	PayloadBytes  int      `json:"payloadBytes,omitempty"`
+	JitterMs      *float64 `json:"jitterMs,omitempty"`
+	LostPackets   *int64   `json:"lostPackets,omitempty"`
+	Packets       *int64   `json:"packets,omitempty"`
+	LostPercent   *float64 `json:"lostPercent,omitempty"`
 }

@@ -1,4 +1,4 @@
-# Native TCP engine
+# Native TCP and UDP engine
 
 Create one `iperf.New(absoluteExecutablePath)` per app. The host owns session
 authorization, selection of a trusted executable, local subnet and interface
@@ -16,6 +16,10 @@ looks up the executable on PATH.
 - `Cancel(id)` waits for the active process to exit. The manager can then start
   another task. `Close()` waits in the same way and permanently disables starts.
   The idle, complete, cancelled and error phases hold no active child.
+- `SetOnFinish(fn)` receives one private copy of each terminal snapshot,
+  including server stops and client cancellations. It runs without the manager
+  mutex. New starts remain blocked until it returns. Do not call `Close` from
+  this callback because `Close` waits for the handler to finish.
 
 ## Roles
 
@@ -27,20 +31,42 @@ the iPerf3 start event. The server closes after ten idle minutes. It sets a
 35-second server duration limit and a 35-second watchdog from the start event.
 A watchdog timeout stops the listener. Reopen it to accept more tests.
 
-A client spec adds direction (`download`, `upload` or `both`), streams (1 or 3),
+A client spec adds direction (`download`, `upload` or `both`), streams,
+protocol (`tcp` or `udp`), optional latency probing (`latency`),
 duration (5, 10 or 30 seconds), warmup (0 or 1 second), and runs (1 or 3).
+Omitting the protocol selects TCP. TCP uses 1 or 3 streams and no bitrate
+target. UDP uses a single stream, 1200-byte payloads and a required integer
+`bitrate` from 1 to 1000 Mbps. The control connection still uses TCP. Allow
+both TCP and UDP to the selected server port for a UDP test.
 Both directions run sequentially, reverse download first. Rounds have a
 five-second gap. A refused or busy connection gets one retry after 250 ms
 before transfer starts. Each direction, including connection and retry, has
 at most 35 seconds.
 
-The bundled iPerf3 3.22.2 CLI emits line-delimited JSON. Interval sums supply
-live rates only, excluding omitted samples. Only the client publishes results.
-Each direction requires an ordered start and end, a positive receiver summary
+## Reading measurements
+
+The bundled iPerf3 3.22.2 CLI emits line-delimited JSON. Each snapshot retains
+the measured `samples` across all directions and rounds. Each interval has
+engine start and end times in seconds within that direction, a Mbps rate and
+the local `sender` flag. Upload samples show sending speed. Download samples
+show receiving speed. Omitted warmup intervals are excluded.
+
+Final rates come from the receiver's `sum_received.bits_per_second` divided by
+1,000,000. Each direction requires an ordered start and end, a receiver summary
 covering the requested duration within a half-second lower tolerance, and a
-clean process exit. Mbps is the final receiver bits per second divided by
-1,000,000. Bytes and seconds come directly from the same receiver summary.
-The snapshots omit terminal output and host details.
+clean process exit. UDP also requires receiver packet counts, loss percentage
+and jitter in ms. Zero received bytes and rate are valid only for an explicit
+100% loss report with a positive packet count. A missing report fails the
+test. TCP omits UDP-only fields.
+
+With `latency: true`, the macOS engine enters `latency` once for five idle
+ICMP probes to the same IPv4 target. It samples again at one-second intervals
+during each measured direction. A median `idleMs` or `loadedMs` needs at
+least three distinct valid replies and 60% of planned probes. Failure to run
+`/sbin/ping` or insufficient replies leaves the affected RTT absent. The
+iPerf3 test continues. `localAddress` is the first observed stream source.
+If streams, directions or the idle probe disagree on that address,
+`pathChanged` becomes true and RTT values are suppressed.
 
 ## Local checks on macOS arm64
 
@@ -54,7 +80,8 @@ IPERF3="/Applications/WiFi Test.app/Contents/MacOS/iperf3" go test -race -count=
 
 The integration tests use ephemeral IPv4 loopback ports and generate sustained
 local traffic. They cover a bare TCP disconnect, cancellation and immediate
-reuse, three-stream download and upload, a standard CLI client, occupied and
+reuse, three-stream TCP, UDP in both directions, idle and loaded RTTs on
+macOS, cancellation of a probe, a standard CLI client, occupied and
 closed ports, an accelerated idle timeout and listener cleanup. Fixture tests
 exercise malformed output, receiver selection, nonzero exits, three rounds,
 cancellation during a pause and concurrent callers. Loopback validates

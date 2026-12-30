@@ -16,7 +16,19 @@ func (s Spec) valid() bool {
 		return false
 	}
 	if s.Role == "server" {
-		return s.Direction == "" && s.Streams == 0 && s.Duration == 0 && s.Warmup == 0 && s.Runs == 0
+		return s.Protocol == "" && s.Bitrate == 0 && !s.Latency && s.Direction == "" && s.Streams == 0 && s.Duration == 0 && s.Warmup == 0 && s.Runs == 0
+	}
+	switch s.Protocol {
+	case "", "tcp":
+		if s.Bitrate != 0 {
+			return false
+		}
+	case "udp":
+		if s.Streams != 1 || s.Bitrate < 1 || s.Bitrate > 1000 {
+			return false
+		}
+	default:
+		return false
 	}
 	return s.Role == "client" && (s.Direction == "download" || s.Direction == "upload" || s.Direction == "both") &&
 		(s.Streams == 1 || s.Streams == 3) && (s.Duration == 5 || s.Duration == 10 || s.Duration == 30) &&
@@ -28,18 +40,29 @@ type Manager struct {
 	path        string
 	idle, pause time.Duration
 
-	mu     sync.Mutex
-	state  Snapshot
-	since  time.Time
-	cancel context.CancelFunc
-	done   chan struct{}
-	closed bool
+	mu         sync.Mutex
+	state      Snapshot
+	since      time.Time
+	cancel     context.CancelFunc
+	done       chan struct{}
+	closed     bool
+	onFinish   func(Snapshot)
+	idleSource string
 }
 
 // New takes the absolute path to a trusted, bundled executable.
 func New(path string) *Manager {
 	return &Manager{path: path, idle: 10 * time.Minute, pause: 5 * time.Second,
-		state: Snapshot{Phase: "idle", Results: []Result{}}}
+		state: Snapshot{Phase: "idle", Results: []Result{}, Samples: []Sample{}}}
+}
+
+// SetOnFinish installs a synchronous terminal observer. The callback may read
+// snapshots, but must not wait for Close. It runs before the terminal phase
+// becomes visible and before another Start can succeed.
+func (m *Manager) SetOnFinish(fn func(Snapshot)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.onFinish = fn
 }
 
 func (m *Manager) Start(spec Spec) (Snapshot, error) {
@@ -51,9 +74,13 @@ func (m *Manager) Start(spec Spec) (Snapshot, error) {
 	if m.closed || m.done != nil {
 		return Snapshot{}, ErrBusy
 	}
+	if spec.Role == "client" && spec.Protocol == "" {
+		spec.Protocol = "tcp"
+	}
 	ctx, cancel := context.WithCancel(context.Background())
+	m.idleSource = ""
 	m.cancel, m.done = cancel, make(chan struct{})
-	m.state = Snapshot{ID: rand.Text(), Seq: m.state.Seq + 1, Spec: spec, Phase: "starting", Run: 1, Results: []Result{}}
+	m.state = Snapshot{ID: rand.Text(), Seq: m.state.Seq + 1, Spec: spec, Phase: "starting", Run: 1, Results: []Result{}, Samples: []Sample{}}
 	m.since = time.Now()
 	go m.execute(ctx, spec)
 	return m.state, nil
@@ -63,7 +90,7 @@ func (m *Manager) Snapshot() Snapshot {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s := m.state
-	if m.done != nil {
+	if m.cancel != nil {
 		// Snapshot polling also drives the elapsed clock between engine reports.
 		s.Elapsed = time.Since(m.since).Truncate(100 * time.Millisecond).Seconds()
 		if s.Elapsed != m.state.Elapsed {
@@ -72,17 +99,33 @@ func (m *Manager) Snapshot() Snapshot {
 			s.Seq = m.state.Seq
 		}
 	}
+	return s.clone()
+}
+
+func clonePtr[T any](p *T) *T {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
+}
+
+func (s Snapshot) clone() Snapshot {
+	s.Mbps, s.IdleMs = clonePtr(s.Mbps), clonePtr(s.IdleMs)
+	s.Samples = slices.Clone(s.Samples)
 	s.Results = slices.Clone(s.Results)
-	if s.Mbps != nil {
-		v := *s.Mbps
-		s.Mbps = &v
+	for i := range s.Results {
+		r := &s.Results[i]
+		r.LoadedMs, r.JitterMs = clonePtr(r.LoadedMs), clonePtr(r.JitterMs)
+		r.LostPackets, r.Packets = clonePtr(r.LostPackets), clonePtr(r.Packets)
+		r.LostPercent = clonePtr(r.LostPercent)
 	}
 	return s
 }
 
 func (m *Manager) Cancel(id string) error {
 	m.mu.Lock()
-	if m.done == nil || id != m.state.ID {
+	if m.cancel == nil || id != m.state.ID {
 		m.mu.Unlock()
 		return ErrNotFound
 	}
@@ -98,7 +141,7 @@ func (m *Manager) Close() {
 	m.mu.Lock()
 	m.closed = true
 	done := m.done
-	if done != nil {
+	if m.cancel != nil {
 		m.cancel()
 	}
 	m.mu.Unlock()
@@ -122,23 +165,43 @@ func (m *Manager) execute(ctx context.Context, spec Spec) {
 	}
 
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	terminal := m.state
+	terminal.Elapsed, terminal.Mbps, terminal.Peer = 0, nil, ""
+	terminal.Seq++
 	switch {
 	case ctx.Err() != nil:
-		m.setPhase("cancelled")
+		terminal.Phase = "cancelled"
 	case message != "":
-		m.setPhase("error")
-		m.state.Error = message
+		terminal.Phase, terminal.Error = "error", message
 	default:
-		m.setPhase("complete")
+		terminal.Phase = "complete"
 	}
-	m.state.Peer = ""
 	m.cancel()
+	m.cancel = nil
+	if notify := m.onFinish; notify != nil {
+		m.mu.Unlock()
+		notify(terminal.clone())
+		m.mu.Lock()
+	}
+	m.state = terminal
 	close(m.done)
-	m.done, m.cancel = nil, nil
+	m.done = nil
+	m.mu.Unlock()
 }
 
 func (m *Manager) run(ctx context.Context, spec Spec) string {
+	if spec.Latency {
+		m.mu.Lock()
+		m.setPhase("latency")
+		m.mu.Unlock()
+		source := routeSource(spec)
+		rtt := ping(ctx, spec.Address, source, 5)
+		m.mu.Lock()
+		m.state.IdleMs, m.state.IdleReplies = rtt.ms, rtt.replies
+		m.idleSource = source
+		m.state.Seq++
+		m.mu.Unlock()
+	}
 	dirs := []string{spec.Direction}
 	if spec.Direction == "both" {
 		dirs = []string{"download", "upload"}
