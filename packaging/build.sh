@@ -70,7 +70,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>WiFiTestIperfVersion</key><string>$engine_version</string>
 <key>LSMinimumSystemVersion</key><string>$MACOSX_DEPLOYMENT_TARGET</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSLocalNetworkUsageDescription</key><string>Connect to other devices on your local network to measure transfer speeds.</string>
+<key>NSLocalNetworkUsageDescription</key><string>Discover or advertise a WiFi Test server when enabled and measure transfer speeds on your local network.</string>
+<key>NSBonjourServices</key><array><string>_wifitest._tcp</string></array>
 </dict></plist>
 PLIST
 plutil -lint "$app/Contents/Info.plist"
