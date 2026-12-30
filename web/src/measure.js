@@ -59,13 +59,17 @@ async function transfer(runPhase, now, report, { warmup, duration, interval }) {
     bytes += count
     end = now()
     if (end < cutoff && end - last >= interval) {
-      report({ speed: mbps(bytes - lastBytes, end - last), measuredAt: start })
+      report({ speed: mbps(bytes - lastBytes, end - last), measuredAt: start,
+        interval: { start: (last - start) / 1000, end: (end - start) / 1000 } })
       last = end
       lastBytes = bytes
     }
     return end
   })
   if (bytes <= 0 || end <= start) throw new Error('No measurable transfer. Retry the test.')
+  // A short last interval belongs on the plot but must not change the live sampling cadence.
+  if (end > last) report({ measuredAt: start, interval: { start: (last - start) / 1000,
+    end: (end - start) / 1000, mbps: mbps(bytes - lastBytes, end - last) } })
   return mbps(bytes, end - start)
 }
 

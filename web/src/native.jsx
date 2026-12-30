@@ -1,34 +1,31 @@
 /** @jsxImportSource preact */
-import { useEffect, useRef, useState } from 'preact/hooks'
-import { Gauge, Icon, format } from './display.jsx'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { Icon } from './display.jsx'
 import { directions, estimate } from './settings.js'
-import { active, defaults, localAddress, localControl, observe, receiverRow, selfTest, summary, validAddress, validPort } from './native.js'
+import { active, defaults, localAddress, localControl, observe, selfTest, summary, validAddress, validBitrate, validPort } from './native.js'
+import { describe, Display, exportResult, History } from './results.jsx'
+import { Discovery, useNetwork } from './network.jsx'
 import logo from './wifi.svg'
 import './native.css'
 
 const phases = {
-  idle: 'Ready', starting: 'Connecting…', listening: 'Waiting for a connection', connected: 'Connected',
-  warmup: 'Warming up', pause: 'Between runs', cancelled: 'Cancelled', error: 'Incomplete', complete: 'Complete',
+  idle: 'Ready', error: 'Unable to listen', starting: 'Connecting…', listening: 'Waiting for a connection', connected: 'Connected',
 }
 const options = {
   direction: ['Direction', Object.keys(directions)], streams: ['TCP streams', [1, 3]],
   duration: ['Duration per direction', [5, 10, 30]], warmup: ['Warm-up per direction', [0, 1]], runs: ['Runs', [1, 3]],
 }
 
-function read(key, fallback, persistent = false) {
+function readPeer() {
   try {
-    return JSON.parse((persistent ? localStorage : sessionStorage).getItem(key)) ?? fallback
-  } catch { return fallback }
+    const peer = JSON.parse(localStorage.getItem('lastPeer'))
+    if (peer && typeof peer.address === 'string' && validAddress(peer.address) && validPort(peer.port)) return peer
+  } catch { /* Storage may be disabled. */ }
+  return { address: '', port: 5201 }
 }
 
-function save(key, value, persistent = false) {
-  try {
-    (persistent ? localStorage : sessionStorage).setItem(key, JSON.stringify(value))
-  } catch { /* Private browsing may disable storage. Keep the live result available. */ }
-}
-
-function describe(spec) {
-  return `${directions[spec.direction]} · ${spec.streams} TCP stream${spec.streams === 1 ? '' : 's'}`
+function seconds(settings) {
+  return estimate({ ...settings, pause: 5 }) + (settings.latency ? 5 : 0)
 }
 
 function Settings({ value, apply, close }) {
@@ -39,89 +36,28 @@ function Settings({ value, apply, close }) {
     <form onSubmit={e => { e.preventDefault(); apply(draft); dialog.current.close() }}>
       <div class="heading">
         <h2 id="settings-title">Test settings</h2>
-        <button type="button" class="restore" onClick={() => setDraft(defaults)}>Restore defaults</button>
+        <button type="button" class="restore" onClick={() => setDraft({ ...defaults, protocol: value.protocol, bitrate: value.protocol === 'udp' ? 10 : 0 })}>Restore defaults</button>
       </div>
       <div class="fields">
-        {Object.entries(options).map(([name, [label, choices]]) =>
+        {Object.entries(options).filter(([key]) => key !== 'streams' || draft.protocol === 'tcp').map(([name, [label, choices]]) =>
           <label key={name}>{label}
             <select name={name} value={draft[name]} onChange={e =>
               setDraft({ ...draft, [name]: name === 'direction' ? e.target.value : Number(e.target.value) })}>
               {choices.map(v => <option key={v} value={v}>{directions[v] ?? (['duration', 'warmup'].includes(name) ? v + ' s' : v)}</option>)}
             </select>
           </label>)}
+        <label>Measure latency<input type="checkbox" checked={draft.latency}
+          onChange={e => setDraft({ ...draft, latency: e.target.checked })} /></label>
+        <p>Ping the server before and during transfers. Adds about 5 s to the test.</p>
         {draft.runs > 1 && <p>Includes a 5 s pause between runs. Results show the median for each direction.</p>}
       </div>
       <div class="actions">
-        <output>About {estimate({ ...draft, pause: 5 })} s</output>
+        <output>About {seconds(draft)} s</output>
         <button type="button" onClick={() => dialog.current.close()}>Cancel</button>
         <button>Apply</button>
       </div>
     </form>
   </dialog>
-}
-
-function exportResult(record) {
-  if (!confirm('The JSON file includes network addresses and your location note. Download it?')) return
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2)], { type: 'application/json' }))
-  link.download = 'WiFi-Test-' + record.savedAt.replaceAll(':', '-') + '.json'
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
-}
-
-function History({ records }) {
-  return <section class="history">
-    <h2>Recent tests</h2>
-    <p>Up to 20 results in this tab. A different control port has separate history.</p>
-    {records.map(record => {
-      const { spec, savedAt, note, self, id } = record
-      const { values, rows } = summary(record)
-      return <details key={id}>
-        <summary>
-          {self && 'Self-test · '}{note && note + ' · '}{spec.address}:{spec.port}
-          <span>↓ {format(values.download)}　↑ {format(values.upload)} Mbps</span>
-        </summary>
-        <p>{new Date(savedAt).toLocaleString()} · {describe(spec)} · {spec.duration} s each · {spec.warmup} s warm-up</p>
-        <table>
-          <thead><tr><th>Run</th><th>Download (Mbps)</th><th>Upload (Mbps)</th></tr></thead>
-          <tbody>{rows.map(({ download, upload }, i) =>
-            <tr key={i}><th scope="row">{i + 1}</th><td>{format(download)}</td><td>{format(upload)}</td></tr>)}</tbody>
-        </table>
-        <button class="advanced" onClick={() => exportResult(record)}>Export JSON</button>
-      </details>
-    })}
-  </section>
-}
-
-function Display({ task, offline }) {
-  const { phase, run, direction, elapsed, mbps, spec } = task
-  const { values, complete } = summary(task)
-  const reading = complete ? values : active(phase) ? receiverRow(task, run || 1) : {}
-  const live = !offline && phase === 'running'
-  const speed = live ? mbps : complete ? values.download ?? values.upload : null
-  const status = offline ? 'Disconnected' : live ? (direction === 'download' ? 'Downloading' : 'Uploading')
-    : complete ? (values.download == null ? 'Upload' : 'Download') + (spec.runs > 1 ? ' · Median' : ' · Complete')
-    : phase === 'complete' ? 'Incomplete' : phases[phase]
-  return <div class="measurements">
-    <Gauge status={status} speed={speed} missing={phase !== 'idle' && speed == null} />
-    <div class="progress">
-      {!offline && active(phase) && <>
-        Run {run || 1} of {spec.runs}
-        {live && <><progress aria-label="Direction progress" value={elapsed ?? 0} max={spec.duration} />
-          {Math.floor(elapsed ?? 0)} / {spec.duration} s</>}
-        {phase === 'pause' && ' · 5 s pause'}
-        {phase === 'warmup' && direction && ' · ' + directions[direction]}
-      </>}
-      {complete && 'Receiver throughput' + (spec.runs > 1 ? ' · Median of 3 runs' : '')}
-      {phase === 'complete' && !complete && <span role="alert">Missing receiver results. Try again.</span>}
-    </div>
-    <dl>
-      {['download', 'upload'].map(key => <div key={key} class={key}>
-        <dt><Icon name={key} />{directions[key]}</dt>
-        <dd>{format(reading[key] ?? (live && direction === key ? mbps : null))}<small>Mbps</small></dd>
-      </div>)}
-    </dl>
-  </div>
 }
 
 function ServerStatus({ task, address, port, offline }) {
@@ -139,6 +75,7 @@ function ServerStatus({ task, address, port, offline }) {
     <h2 role="status">{offline ? 'Disconnected' : task.phase === 'starting' ? 'Starting server…' :
       task.phase === 'complete' ? 'Server stopped after 10 minutes of inactivity' :
       task.phase === 'cancelled' ? 'Server stopped' : task.phase === 'idle' ? 'Ready to listen' : phases[task.phase]}</h2>
+    {open && task.advertise && !task.discoveryError && <p>Bonjour sharing on</p>}
     {open && task.peer && <p>Client · {task.peer}</p>}
     {open ? <>
       <code>{endpoint}</code>
@@ -149,16 +86,16 @@ function ServerStatus({ task, address, port, offline }) {
 }
 
 export function Native({ engine }) {
+  const transport = useMemo(() => engine ?? localControl(), [engine])
   const adapter = useRef()
   const [{ info, current, pending, offline, error }, setConnection] = useState({ pending: true })
   const [server, setServer] = useState(false)
-  const [client, setClient] = useState(() => read('lastPeer', { address: '', port: 5201 }, true))
+  const [client, setClient] = useState(readPeer)
   const [host, setHost] = useState({ port: 5201 })
   const [settings, setSettings] = useState(defaults)
   const [editing, setEditing] = useState(false)
   const [note, setNote] = useState('')
-  const startingNote = useRef(null)
-  const [records, setRecords] = useState(() => read('nativeHistory', []))
+  const [advertise, setAdvertise] = useState(false)
   const [invalid, setInvalid] = useState('')
   const [modified, setModified] = useState(false)
   const [notice, setNotice] = useState('')
@@ -169,10 +106,12 @@ export function Native({ engine }) {
   const { address = '', port } = target
   const task = !modified && !(pending && !running) && current?.spec?.role === (server ? 'server' : 'client')
     ? current : { phase: 'idle', spec: settings }
+  const preview = useNetwork(transport, address, !!info?.available && !server && !offline && task.phase === 'idle')
+  const udp = settings.protocol === 'udp'
   const self = task.spec.role === 'client' ? selfTest(task, addresses) : localAddress(address, addresses, server)
 
   useEffect(() => {
-    const control = observe(engine ?? localControl(), setConnection)
+    const control = observe(transport, setConnection)
     adapter.current = control
     function resume() { if (!document.hidden) control.resume() }
     window.addEventListener('focus', resume)
@@ -182,7 +121,7 @@ export function Native({ engine }) {
       document.removeEventListener('visibilitychange', resume)
       control.close()
     }
-  }, [engine])
+  }, [transport])
   useEffect(() => {
     if (!info || running) return
     const first = addresses.find(a => !a.address.startsWith('127.')) ?? addresses[0]
@@ -200,36 +139,22 @@ export function Native({ engine }) {
     setInvalid('')
     setEditing(false)
     setServer(role === 'server')
-    if (role === 'server') setHost({ address, port })
-    else {
+    if (role === 'server') {
+      setHost({ address, port })
+      setAdvertise(!!current.advertise)
+    } else {
       setClient({ address, port })
       setSettings({ ...defaults, ...params })
-      const saved = read('nativeNote', {})
-      const location = startingNote.current ?? (saved.id === current.id ? saved.note : '')
-      startingNote.current = null
-      save('nativeNote', { id: current.id, note: location })
-      setNote(location)
+      setNote(current.note ?? '')
     }
   }, [current?.id])
   useEffect(() => {
-    if (error && !offline) {
-      startingNote.current = null
-      setNotice(error)
-    }
+    if (error && !offline) setNotice(error)
   }, [error, offline])
   useEffect(() => {
-    if (!current?.id || current.spec?.role !== 'client' || current.phase !== 'complete' || !summary(current).complete) return
+    if (!current?.id || current.spec?.role !== 'client' || !summary(current).complete) return
     const { address, port } = current.spec
-    save('lastPeer', { address, port }, true)
-    if (records.some(record => record.id === current.id)) return
-    const saved = read('nativeNote', {})
-    const record = {
-      ...current, savedAt: new Date().toISOString(), note: saved.id === current.id ? saved.note : '',
-      self: selfTest(current, addresses), version: info.version, revision: info.revision, engineVersion: info.engineVersion,
-    }
-    const next = [record, ...records].slice(0, 20)
-    setRecords(next)
-    save('nativeHistory', next)
+    try { localStorage.setItem('lastPeer', JSON.stringify({ address, port })) } catch { /* Optional. */ }
   }, [current?.id, current?.phase])
 
   function change() {
@@ -250,15 +175,16 @@ export function Native({ engine }) {
     if (!validPort(port)) return setInvalid('Enter a port from 1024 to 65535.')
     setInvalid('')
     setNotice('')
-    startingNote.current = server ? null : note.trim()
-    adapter.current.start(server ? { role: 'server', address, port: Number(port) }
-      : { role: 'client', address, port: Number(port), ...settings })
+    if (!server && udp && !validBitrate(settings.bitrate)) return setInvalid('Enter a whole target speed from 1 to 1000 Mbps.')
+    adapter.current.start(server ? { role: 'server', address, port: Number(port), advertise: !self && advertise }
+      : { role: 'client', address, port: Number(port), ...settings,
+        bitrate: udp ? Number(settings.bitrate) : 0, note: note.trim() })
   }
 
   return <div class="native">
     <header>
       <h1><img src={logo} width="40" height="40" alt="" />WiFi Test</h1>
-      <span>iPerf3{info?.engineVersion && ' ' + info.engineVersion}{!server && ' · TCP'}</span>
+      <span>iPerf3{info?.engineVersion && ' ' + info.engineVersion}</span>
     </header>
     {!current ? <article class="loading" role="status">{error || 'Connecting to WiFi Test…'}</article> :
       !info.available ? <article class="loading" role="alert">{info.error} Install WiFi Test for Apple Silicon and reopen the app.
@@ -275,7 +201,23 @@ export function Native({ engine }) {
                 <Icon name="settings" />Settings
               </button>}
             </div>
-            <p>{server ? 'For best results, connect this Mac by Ethernet.' : 'Enter the address shown on the other Mac.'}</p>
+            {server ? <p>For best results, connect this Mac by Ethernet.</p> : <>
+              <div class="roles protocols" role="group" aria-label="Protocol">
+                {['tcp', 'udp'].map(protocol => <button type="button" key={protocol} disabled={locked}
+                  aria-pressed={protocol === settings.protocol} onClick={() => {
+                    if (settings.protocol === protocol) return
+                    change()
+                    setSettings({ ...settings, protocol, streams: 1, bitrate: protocol === 'udp' ? 10 : 0 })
+                  }}>{protocol.toUpperCase()}</button>)}
+              </div>
+              {udp && <div class="udp-target">
+                <label>Target Mbps<input inputMode="numeric" disabled={locked} placeholder="1–1000" value={settings.bitrate}
+                  onInput={e => { change(); setSettings({ ...settings, bitrate: e.target.value }) }} /></label>
+                {[10, 50, 100].map(bitrate => <button type="button" class="advanced" key={bitrate} disabled={locked}
+                  aria-pressed={Number(settings.bitrate) === bitrate}
+                  onClick={() => { change(); setSettings({ ...settings, bitrate }) }}>{bitrate}</button>)}
+              </div>}
+            </>}
             <div class={server ? 'bind' : 'endpoint'}>
               {server ? <label>Network interface
                 <select disabled={locked} value={address} onChange={e => update({ address: e.target.value })}>
@@ -293,28 +235,37 @@ export function Native({ engine }) {
               <label>Port<input disabled={locked} inputMode="numeric" value={port} onInput={e => update({ port: e.target.value })} /></label>
             </div>
             {!server && <>
-              <label>Location (optional)<input disabled={locked} placeholder="e.g. Living room" maxLength="80"
+              {!locked && transport.browse && <Discovery engine={transport} choose={update} />}
+              <label>Note (optional)<input disabled={locked} placeholder="Add a test note" maxLength="240"
                 value={note} onInput={e => { change(); setNote(e.target.value) }} /></label>
               <div class="route">
-                <b>This Mac ↔ {address || 'Server'}</b>
+                <b>{self ? 'Local Self-Test' : task.path || (validAddress(address) && preview?.path) || 'This Mac'} → {address ? address + ':' + port : 'Server'}</b>
                 <p>{describe(settings)}</p>
-                <p>{settings.runs} {settings.runs === 1 ? 'run' : 'runs'} · About {estimate({ ...settings, pause: 5 })} s</p>
+                <p>{settings.runs} {settings.runs === 1 ? 'run' : 'runs'} · About {seconds(settings)} s{settings.latency && ' · RTT on'}</p>
               </div>
             </>}
+            {server && !self && <label class="check"><input type="checkbox" checked={advertise} disabled={locked}
+              onChange={e => { change(); setAdvertise(e.target.checked) }} />Advertise with Bonjour</label>}
+            {task.discoveryError && <p role="alert">{task.discoveryError}</p>}
             {server && <p>Use a trusted network. Other devices may connect. The server stops after 10 minutes of inactivity.</p>}
             {self && <p class="warning">Same Mac · Self-test only. This path bypasses Wi-Fi.</p>}
             {(invalid || error || notice || task.error) && <p role="alert">{invalid || error || notice || task.error}</p>}
+            {task.phase === 'error' && !server && udp && <p>Check that both TCP and UDP can reach this port.</p>}
             {running ? <button type="button" disabled={pending || offline} onClick={() => adapter.current.cancel()}>
               <Icon name="cancel" />{pending ? 'Stopping…' : server ? 'Stop server' : 'Cancel'}
             </button> : <button type="submit" disabled={locked}>
               <Icon name="play" />{pending ? 'Starting…' : server ? 'Start server' : task.phase === 'complete' ? 'Test again' : 'Start test'}
             </button>}
           </form>
-          {server ? <ServerStatus key={task.id} task={task} address={address} port={port} offline={offline} /> : <Display task={task} offline={offline} />}
+          {server ? <ServerStatus key={task.id} task={task} address={address} port={port} offline={offline} /> : <Display task={task} offline={offline} wifi={self ? null : task.wifi ?? preview?.wifi} />}
         </article>
-        {!server && records.length > 0 && <History records={records} />}
+        {current.saveError && <div class="save-error">
+          <p role="alert">Unable to save this test. {current.saveError}</p>
+          <button class="advanced" onClick={() => exportResult(current)}>Export JSON</button>
+        </div>}
+        {!server && transport.history && <History engine={transport} refresh={running ? null : current.savedAt || current.id} />}
       </>}
     {editing && !locked && <Settings value={settings} apply={next => { change(); setSettings(next) }} close={() => setEditing(false)} />}
-    {info && <footer>WiFi Test {info.version}{!server && ' · Native TCP'}</footer>}
+    {info && <footer>WiFi Test {info.version} · Native iPerf3</footer>}
   </div>
 }

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
-import { defaults, localAddress, localControl, observe, receiverRow, selfTest, summary, validAddress, validPort } from '../src/native.js'
+import { comparable, localTime, validBitrate, validRecord, defaults, localAddress, localControl, observe, receiverRow, selfTest, summary, validAddress, validPort } from '../src/native.js'
 
 const spec = { role: 'client', address: '192.168.0.2', port: 5201, ...defaults }
 const warmup = { spec, id: 'a', seq: 1, phase: 'warmup', direction: 'download', run: 1 }
@@ -22,7 +22,7 @@ test('IPv4, custom port and same-host warnings distinguish a listener from a cli
   assert.ok(localAddress('127.0.0.1', addresses, true))
 })
 
-test('only complete receiver rows count, independent of live speed or dial range', () => {
+test('only complete receiver rows count, independent of live speed or plot scale', () => {
   assert.deepEqual(summary({ ...complete, mbps: 99 }).values, { download: 3267.12, upload: 70 })
   const multi = { ...complete, spec: { ...spec, runs: 3 },
     results: [2, 0, 1].flatMap(i => complete.results.map(r => ({ ...r, run: i + 1, mbps: r.mbps + i }))) }
@@ -176,4 +176,60 @@ test('window focus cannot interrupt a start request or replace a live task', asy
   await setImmediate()
   await sim.resume()
   assert.equal(sim.state().current, warmup)
+})
+
+test('TCP and UDP start with latency enabled and bounded integer UDP targets', () => {
+  assert.equal(defaults.latency, true)
+  assert.equal(defaults.protocol, 'tcp')
+  for (const value of [0, '', '0.5', -1, '1e2', 1001, Infinity]) assert.equal(validBitrate(value), false)
+  for (const value of [1, 10, '50', 100, 1000]) assert.equal(validBitrate(value), true)
+})
+
+test('UDP loss and missing RTT are not replaced with successful measurements', () => {
+  const task = { ...complete, spec: { ...spec, protocol: 'udp', bitrate: 50, direction: 'upload' },
+    results: [{ run: 1, direction: 'upload', mbps: 0, lostPercent: 100 }] }
+  assert.deepEqual(summary(task).values, { upload: 0 })
+  assert.equal(summary(task).complete, true)
+  assert.equal(summary({ ...task, results: [] }).complete, false)
+})
+
+test('comparisons require matching settings and a stable, non-local path', () => {
+  const task = { ...complete, path: 'Wi-Fi' }
+  assert.equal(comparable([task, { ...task, note: 'Second' }]), true)
+  for (const change of [{ path: 'Ethernet' }, { phase: 'error' }, { selfTest: true }, { pathChanged: true }]) {
+    assert.equal(comparable([task, { ...task, ...change }]), false)
+  }
+  for (const change of [{ protocol: 'udp' }, { bitrate: 100 }, { latency: false }, { duration: 30 }, { streams: 3 }]) {
+    assert.equal(comparable([task, { ...task, spec: { ...spec, ...change } }]), false)
+  }
+})
+
+test('managed files have second resolution and requests operate only on opaque IDs', async () => {
+  const calls = []
+  const engine = localControl(async (path, options) => {
+    calls.push({ path, ...options })
+    return Response.json({ token: 'session' })
+  })
+  await engine.capabilities()
+  await engine.network('192.168.1.2')
+  await engine.browse(true)
+  await engine.peers()
+  await engine.browse(false)
+  await engine.history()
+  await engine.history('a&b')
+  await engine.reveal('a')
+  await engine.remove('b')
+  assert.deepEqual(calls.map(c => c.path.split('/').at(-1)),
+    ['info', 'network?address=192.168.1.2', 'browse', 'peers', 'browse', 'history', 'history?before=a%26b', 'reveal', 'delete'])
+  for (const call of calls.slice(1)) assert.equal(call.headers['X-WiFi-Token'], 'session')
+  assert.deepEqual(calls.filter(c => c.method === 'POST').map(c => JSON.parse(c.body)),
+    [{ enabled: true }, { enabled: false }, { id: 'a' }, { id: 'b' }])
+  assert.equal(localTime(new Date(2026, 9, 3, 4, 5, 6).toISOString()), '2026-10-03 04:05:06')
+})
+
+test('edited history files cannot request an unbounded run list or summary', () => {
+  assert.equal(validRecord(complete), true)
+  assert.equal(validRecord({ ...complete, run: 1e12 }), false)
+  assert.equal(validRecord({ ...complete, spec: { ...spec, runs: 1e12 } }), false)
+  assert.equal(validRecord({ ...complete, samples: [{ run: 1e12 }] }), false)
 })
