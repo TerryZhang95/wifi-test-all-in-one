@@ -17,7 +17,7 @@ function cell(value) {
   // literal in spreadsheet readers without changing negative numeric readings.
   let text = String(value)
   if (/^\s*[=+@-]/.test(text)) text = "'" + text
-  return /[",\r\n]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text
+  return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text
 }
 
 const indices = points => new Map((points ?? []).map((p, i) => [p, i + 1]))

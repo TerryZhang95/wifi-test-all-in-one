@@ -15,5 +15,6 @@ code=$(git rev-list --first-parent --count HEAD 2>/dev/null || echo 1)
 gradle -p mobile/android --no-daemon -PwifiAbi="$abi" -PwifiCode="$code" -PwifiVersion="$version" :app:assembleDebug
 apk=mobile/android/app/build/outputs/apk/debug/app-debug.apk
 dest="bin/mobile/WiFi-Test-$version-android-$abi-debug.apk"
+python3 mobile/android/verify.py "$apk" --abi "$abi" --version "$version" --code "$code"
 cp "$apk" "$dest"
 echo "$dest"

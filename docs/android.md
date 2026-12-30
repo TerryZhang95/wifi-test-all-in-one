@@ -1,6 +1,6 @@
 # WiFi Test for Android
 
-The Android 9+ (API 28+) app is a foreground iPerf3 client. It loads the shared dashboard in Android System WebView and links the pinned measurement library via JNI. Use a current WebView. The app does not open an iPerf3 server on the phone.
+The Android 9+ (API 28+) app is a foreground iPerf3 client. It loads the shared dashboard in Android System WebView and links the pinned measurement library via JNI. Use a current WebView when available. The Android build also targets the older WebView 66 shipped with the Android 9 AOSP emulator. The app does not open an iPerf3 server on the phone.
 
 ## Build and install a debug APK
 
@@ -18,13 +18,13 @@ adb shell am start -n com.github.terryzhang95.wifitest/.MainActivity
 
 For an x86_64 emulator substitute `x86_64` in the build command and APK path. Apple Silicon emulators normally need the arm64 build. Check with `adb shell getprop ro.product.cpu.abi`. Select a single authorized target with `adb -s SERIAL` if multiple devices are connected.
 
-The script verifies the pinned iPerf3 source, builds the shared dashboard and native library, then packages the selected ABI and licenses. Rerun it after changes to the dashboard, Go or the engine. The APK uses local debug signing. Keep the debug key private and use a separate signing process for distribution.
+The script verifies the pinned iPerf3 source, builds the shared dashboard and native library, then packages the selected ABI and licenses. Before copying the APK to the output directory, the script checks the signature, permissions, SDK versions, native architecture, 16 KiB alignment, JNI exports and licenses. Rerun it after changes to the dashboard, Go or the engine. The APK uses local debug signing. Keep the debug key private and use a separate signing process for distribution.
 
 ## Use and privacy
 
 1. Start an iPerf3 server on another device on the same LAN. Enter its IPv4 address and port (usually 5201) in WiFi Test. Choose TCP or UDP and start a test.
 2. Keep the app visible. Moving it into the background cancels the active test. The app uses Wi-Fi and Ethernet IPv4 prefixes and refreshes the session when they change. Without an eligible interface the dashboard disables testing.
-3. Results are stored under the app’s private files/Results directory. Use the system document picker to save a JSON or CSV copy of up to 1 MiB. Deletion removes the private file permanently and leaves copies alone. Uninstalling removes private data.
+3. Results are stored under the app’s private files/Results directory. New filenames use the phone’s local time to the second. Earlier UTC names remain readable. Use the system document picker to save a JSON or CSV copy of up to 1 MiB. Deletion removes the private file permanently and leaves copies alone. Uninstalling removes private data. The app excludes private result files and WebView data from Android cloud backup and device transfer. Export the records you want to keep before changing phones.
 
 The manifest requests Internet and network state access. It needs no location or shared-storage permission. The WebView permits cleartext HTTP only to 127.0.0.1, checks the session’s exact origin, blocks external navigation and disables file and content URL access. The client has no desktop radio, RTT, Bonjour or server controls.
 

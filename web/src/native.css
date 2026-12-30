@@ -187,3 +187,75 @@ dialog .fields .udp-target label { margin: 0 }
   .workspace { grid-template-columns: minmax(0, 1fr) }
   .configuration { border: 0; padding: 0 }
 }
+
+/* The Android build flattens the base layer. WebView 66 also needs viewport
+   breakpoints in place of container queries and explicit sizing for the
+   instrument panel. Keep these rules out of modern WebViews and print. */
+@supports not (container-type: inline-size) {
+  @media screen {
+    main { width: calc(100% - 32px); max-width: 1080px; margin: 0 auto; padding: 20px 0 32px }
+    .native { overflow-wrap: break-word }
+    .native dialog { width: 94vw; max-width: 470px }
+    .native .configuration .endpoint input { font-family: var(--font-mono) }
+    .native .protocol-settings button { width: 100% }
+    .native .readings > div { padding: 0 12px }
+    .native .readings .unit { font-size: 1rem; flex-basis: 100% }
+    .native .readings .value { font-size: 1.75rem; max-width: 100% }
+    .native .record-meta { grid-template-columns: minmax(0, 1fr) }
+    .native .record-meta > * { min-width: 0; word-break: break-word }
+    .native .overlay-key { grid-template-columns: minmax(0, 1fr) }
+    .native .speed-chart:focus-within > svg { outline: 3px solid var(--accent-ink) }
+  }
+  @media screen and (max-width: 58rem) {
+    .native .record-row { grid-template-columns: auto minmax(0, 1fr) }
+    .native .record-actions { grid-column: 2 }
+  }
+  @media screen and (max-width: 50rem) {
+    .native .workspace { grid-template-columns: minmax(0, 1fr) }
+    .native .configuration { padding: 0 0 var(--space-5); border-right: 0; border-bottom: 1px solid var(--line) }
+    .native .busy .configuration > label, .native .busy .endpoint, .native .busy .protocols,
+    .native .busy .protocol-settings, .native .busy .profile-picker { display: none }
+  }
+  @media screen and (max-width: 38rem) {
+    .native .history nav { width: 100%; justify-content: space-between }
+    .native .record-actions, .native .record-exports {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-gap: 8px;
+    }
+    .native .record-actions button, .native .record-exports button { min-width: 0; padding: .5rem .25rem }
+    .native .record-speeds code { flex-basis: 100% }
+    .native .selection-actions { flex-basis: 100% }
+    .native .result-elapsed { flex-basis: 100% }
+  }
+  @media screen and (max-width: 520px) {
+    .native dialog { width: 100%; max-width: none }
+    .native dialog .fields > label { display: block; margin: 12px 0 }
+    .native dialog .fields select { display: block; margin-top: 4px }
+    .native .udp-target { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+    .native .udp-target label { grid-column: 1 / -1 }
+  }
+  @media screen and (max-width: 24rem) {
+    .native .profile-picker, .native .configuration .endpoint { grid-template-columns: minmax(0, 1fr) }
+  }
+  @media screen and (max-width: 20rem) {
+    .native .measurements .readings { grid-template-columns: minmax(0, 1fr); grid-gap: 16px }
+    .native .readings > div + div { border-left: 0 }
+    .native .record-actions, .native .record-exports { grid-template-columns: minmax(0, 1fr) }
+  }
+
+  /* Older WebViews support grid-gap but ignore spacing on flex containers. */
+  @supports not (inset: 0) {
+    @media screen {
+      .native .app-header img, .native button svg, .native dt svg, .native .result-mark,
+      .native .history-empty::before, .native .history input[type=checkbox],
+      .native .record-identity > *, .native .record-speeds > * { margin-right: 8px }
+      .native .theme-switch svg { margin-right: 0 }
+      .native .app-header button, .native .actions button, .native .profile-create button { margin-left: 8px }
+      .native .history-tools button, .native .chart-key > * { margin: 4px }
+      .native .profile-body { padding: 0 16px 16px }
+      .native .profile-create { padding: 12px 0 }
+    }
+  }
+}
