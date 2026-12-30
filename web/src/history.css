@@ -21,3 +21,4 @@
   .history .record-actions { display: grid; grid-template-columns: 1fr 1fr }
   .history .record-actions button { grid-area: auto; padding: 0 4px }
 }
+.record-exports { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px }

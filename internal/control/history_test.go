@@ -119,8 +119,10 @@ func TestHistoryRejectsUnsafeOrBrokenFiles(t *testing.T) {
 func TestPathChangeAndFailure(t *testing.T) {
 	ms := 2.5
 	c := roleTask{owner: &controller{history: &history{}}}
-	c.sample(network.Info{Path: "Wi-Fi", WiFi: &network.WiFi{RSSI: -56}})
-	c.sample(network.Info{Path: "Ethernet"})
+	c.current.StartedAt = time.Now()
+	clock := iperf.PhaseClock{Run: 1, Direction: "upload", Phase: "running"}
+	c.sample(network.Info{Path: "Wi-Fi", WiFi: &network.WiFi{RSSI: -56}}, clock)
+	c.sample(network.Info{Path: "Ethernet"}, clock)
 	s := record(time.Now()).Snapshot
 	s.IdleMs = &ms
 	s.Results = []iperf.Result{{LoadedMs: &ms}}

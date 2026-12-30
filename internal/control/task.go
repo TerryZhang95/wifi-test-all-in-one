@@ -18,14 +18,18 @@ type startRequest struct {
 }
 
 type wifiSample struct {
-	At   time.Time     `json:"at"`
-	WiFi *network.WiFi `json:"wifi"`
+	At        time.Time     `json:"at"`
+	Run       int           `json:"run,omitempty"`
+	Direction string        `json:"direction"`
+	Phase     string        `json:"phase,omitempty"`
+	WiFi      *network.WiFi `json:"wifi"`
 }
 
 type snapshot struct {
 	iperf.Snapshot
 	version.Info
 	Schema         int           `json:"schema"`
+	Timeline       bool          `json:"timeline,omitempty"`
 	EngineVersion  string        `json:"engineVersion"`
 	SelfTest       bool          `json:"selfTest"`
 	Note           string        `json:"note"`
@@ -49,6 +53,7 @@ type roleTask struct {
 	mu        sync.Mutex
 	current   snapshot
 	timer     *time.Timer
+	lastCheck time.Time
 	publisher *network.Publisher
 }
 
@@ -109,17 +114,18 @@ func (c *roleTask) start(req startRequest, local []endpoint) (snapshot, error) {
 		}
 	}
 	req.LocalTarget = req.Role == "client" && isLocal(local, req.Address)
+	started := time.Now()
 	s, err := c.engine.Start(req.Spec)
 	if err != nil {
 		return snapshot{}, err
 	}
 	c.owner.latest.Store(c)
 	c.current = snapshot{Snapshot: s, Schema: 1, Info: c.owner.build, EngineVersion: c.owner.engineVersion,
-		Note: strings.TrimSpace(req.Note), Advertise: req.Advertise, StartedAt: time.Now()}
+		Note: strings.TrimSpace(req.Note), Advertise: req.Advertise, StartedAt: started}
 	if req.Role == "client" {
-		c.current.SelfTest = req.LocalTarget
-		c.sample(inspectNetwork(req.Address, ""))
-		c.timer = time.AfterFunc(time.Second, func() { c.tick(s.ID) })
+		c.current.SelfTest, c.current.Timeline = req.LocalTarget, true
+		c.sample(inspectNetwork(req.Address, ""), c.engine.Clock())
+		c.timer = time.AfterFunc(clockCheck, func() { c.tick(s.ID) })
 	} else if req.Advertise {
 		c.timer = time.AfterFunc(200*time.Millisecond, func() { c.tick(s.ID) })
 	}
@@ -130,6 +136,17 @@ func isLocal(local []endpoint, address string) bool {
 	return slices.ContainsFunc(local, func(ep endpoint) bool { return ep.Address == address })
 }
 
+// Only check the in-memory phase clock at this cadence. Read the radio once
+// near each second's midpoint, anchored to the phase rather than the last I/O.
+// A delayed check skips missed windows instead of backdating observations.
+const clockCheck = 100 * time.Millisecond
+
+func sampleDue(now, last, since time.Time) bool {
+	elapsed := now.Sub(since)
+	mark := since.Add(elapsed.Truncate(time.Second) + 450*time.Millisecond)
+	return !now.Before(mark) && last.Before(mark)
+}
+
 // Keep sampling even with no browser attached. A delayed callback may belong
 // to an earlier test, so match the task before updating or rearming it.
 func (c *roleTask) tick(id string) {
@@ -138,12 +155,18 @@ func (c *roleTask) tick(id string) {
 	if c.timer == nil || c.current.ID != id {
 		return
 	}
-	s := c.engine.Snapshot()
-	if s.Spec.Role == "client" {
-		c.sample(inspectNetwork(s.Spec.Address, s.LocalAddress))
-		c.timer.Reset(time.Second)
+	if c.current.Spec.Role == "client" {
+		clock := c.engine.Clock()
+		if sampleDue(time.Now(), c.lastCheck, clock.Since) {
+			// No manager lock is held across network I/O. Tag the reading
+			// with the phase actually observed when the lookup completes.
+			n := inspectNetwork(c.current.Spec.Address, clock.LocalAddress)
+			c.sample(n, c.engine.Clock())
+		}
+		c.timer.Reset(clockCheck)
 		return
 	}
+	s := c.engine.Snapshot()
 	if s.Phase == "starting" {
 		c.timer.Reset(200 * time.Millisecond)
 		return
@@ -168,8 +191,9 @@ func inspectNetwork(target, source string) network.Info {
 	return n
 }
 
-func (c *roleTask) sample(n network.Info) {
+func (c *roleTask) sample(n network.Info, clock iperf.PhaseClock) {
 	s := &c.current
+	c.lastCheck = s.StartedAt.Add(time.Since(s.StartedAt))
 	if s.SelfTest {
 		s.Path = "Local Self-Test"
 	} else {
@@ -180,7 +204,9 @@ func (c *roleTask) sample(n network.Info) {
 	}
 	s.WiFi = n.WiFi
 	if n.WiFi != nil {
-		s.WiFiSamples = append(s.WiFiSamples, wifiSample{time.Now(), n.WiFi})
+		s.WiFiSamples = append(s.WiFiSamples, wifiSample{
+			At: c.lastCheck, Run: clock.Run, Direction: clock.Direction, Phase: clock.Phase, WiFi: n.WiFi,
+		})
 	}
 }
 
@@ -218,7 +244,9 @@ func (c *roleTask) finish(s iperf.Snapshot) {
 	if s.Spec.Role != "client" {
 		return
 	}
-	c.sample(inspectNetwork(s.Spec.Address, s.LocalAddress))
+	c.sample(inspectNetwork(s.Spec.Address, s.LocalAddress), iperf.PhaseClock{
+		Run: s.Run, Direction: s.Direction, Phase: s.Phase,
+	})
 	c.current.WiFiReport = summarizeWiFi(c.current.WiFiSamples)
 	c.current.SavedAt = time.Now()
 	c.current.FileName = filename(s.ID, c.current.SavedAt)

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { active, comparable, localTime, receiverRow, summary } from './native.js'
 import { allHistoryIDs, historyPage, removeRecords, selectRecords } from './history.js'
+import { samplesCSV } from './sample-csv.js'
 import './history.css'
 import './wifi-report.css'
 import { directions } from './settings.js'
@@ -68,11 +69,20 @@ function Radio({ task, wifi, detail }) {
   </section>
 }
 
+function exportSamples(record) {
+  const stem = (record.fileName || 'WiFi-Test').replace(/\.json$/i, '')
+  download(stem + '.csv', samplesCSV(record), 'text/csv;charset=utf-8')
+}
+
 export function exportResult(record) {
   if (!confirm('The file includes network addresses and your note. Download a JSON copy?')) return
+  download(record.fileName || 'WiFi-Test-' + record.id + '.json', JSON.stringify(record, null, 2), 'application/json')
+}
+
+function download(filename, content, type) {
   const link = document.createElement('a')
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2)], { type: 'application/json' }))
-  link.download = record.fileName || 'WiFi-Test-' + record.id + '.json'
+  link.href = URL.createObjectURL(new Blob([content], { type }))
+  link.download = filename
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
@@ -136,7 +146,7 @@ export function Display({ task, offline, wifi, detail = false }) {
         <dd>{format(reading[key] ?? (live && direction === key ? mbps : null))}<small>Mbps</small></dd>
       </div>)}
     </dl>
-    <SpeedChart spec={spec} samples={task.samples} run={run} native />
+    <SpeedChart task={task} spec={spec} samples={task.samples} run={run} native />
     <Latency task={task} />
     {task.pathChanged && <p class="warning">Network path changed. Latency and comparisons are unavailable.</p>}
     {task.spec.latency && complete && !task.pathChanged && (task.idleMs == null || task.results.some(r => r.loadedMs == null)) &&
@@ -208,7 +218,11 @@ function Record({ record, toggle, checked, compared, compare, limit, disabled, a
       <p>Started {localTime(record.startedAt)} · {spec.duration} s per direction · {spec.warmup} s warm-up</p>
       {record.error && <p role="alert">{record.error}</p>}
       <Display task={record} wifi={record.wifi} detail />
-      <button class="advanced" onClick={() => exportResult(record)}>Export JSON</button>
+      <div class="record-exports">
+        <button class="advanced" onClick={() => exportResult(record)}>Export JSON</button>
+        <button class="advanced" disabled={!record.samples?.length && !record.wifiSamples?.length}
+          onClick={() => exportSamples(record)}>Export CSV</button>
+      </div>
     </div>}
   </div>
 }

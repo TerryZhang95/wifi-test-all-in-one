@@ -4,6 +4,8 @@ import { overlay, plot, ratesAt } from './chart.js'
 import { format } from './display.jsx'
 import { directions } from './settings.js'
 import './chart.css'
+import { WiFiChart } from './wifi-chart.jsx'
+import { canTimeline } from './wifi-series.js'
 
 const label = value => Number(value.toPrecision(4)).toString()
 
@@ -38,7 +40,13 @@ export function ComparisonChart({ records }) {
   </section>
 }
 
-export function SpeedChart({ spec, samples, run, native = false }) {
+export function SpeedChart(props) {
+  const { native, task } = props
+  if (native && task && (task.phase === 'idle' || canTimeline(task))) return <WiFiChart task={task} />
+  return <LegacySpeedChart {...props} />
+}
+
+function LegacySpeedChart({ spec, samples, run, native = false }) {
   const series = samples ?? []
   const latest = Math.max(1, run ?? 0, series.at(-1)?.run ?? 0)
   const [selected, setSelected] = useState(null)

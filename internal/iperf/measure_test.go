@@ -99,7 +99,11 @@ func TestSamplesAndSource(t *testing.T) {
 	start(t, m, s)
 	got := await(t, m, "complete", 3*time.Second)
 	want := Sample{Run: 1, Direction: "upload", Start: 0.001, End: 1.002, Mbps: 1.5, Sender: true}
-	if len(got.Samples) != 1 || got.Samples[0] != want || !got.PathChanged || got.LocalAddress != "127.0.0.1" || got.IdleMs != nil || got.Results[0].LoadedMs != nil {
+	if len(got.Samples) != 1 || got.Samples[0].StartAt.IsZero() || got.Samples[0].EndAt.Sub(got.Samples[0].StartAt) != 1001*time.Millisecond {
+		t.Fatal(got.Samples)
+	}
+	want.StartAt, want.EndAt = got.Samples[0].StartAt, got.Samples[0].EndAt
+	if got.Samples[0] != want || !got.PathChanged || got.LocalAddress != "127.0.0.1" || got.IdleMs != nil || got.Results[0].LoadedMs != nil {
 		t.Fatal(got)
 	}
 }
@@ -147,5 +151,38 @@ func TestTCPUploadReceiver(t *testing.T) {
 	}
 	if got, ok := data.result(Spec{Protocol: "tcp", Duration: 5}); !ok || got.Bytes != 1000 {
 		t.Fatal(got)
+	}
+}
+
+func TestTimelineRetryAndCancel(t *testing.T) {
+	const measured = `{"event":"interval","data":{"sum":{"start":0.012345,"end":1.00023,"omitted":false,"bits_per_second":1000000,"sender":false}}}`
+	m := fake(t, `if [ ! -f "$0.retried" ]; then
+		: > "$0.retried"
+		echo '{"event":"error","data":"server busy"}'
+		exit 0
+	fi`, emit(first, measured), "exec sleep 20")
+	s := clientSpec(5201)
+	s.Warmup, s.Direction = 0, "download"
+	launched := time.Now()
+	task := start(t, m, s)
+	await(t, m, "running", 4*time.Second)
+	clock := m.Clock()
+	if clock.Since.Sub(launched) < 250*time.Millisecond || clock.Run != 1 || clock.Direction != "download" {
+		t.Fatalf("measured origin predates retry: %+v", clock)
+	}
+	deadline := time.Now().Add(time.Second)
+	for len(m.Snapshot().Samples) == 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if err := m.Cancel(task.ID); err != nil {
+		t.Fatal(err)
+	}
+	got := m.Snapshot()
+	if got.Phase != "cancelled" || len(got.Samples) != 1 || len(got.Results) > 0 {
+		t.Fatal(got)
+	}
+	p := got.Samples[0]
+	if p.StartAt.Sub(clock.Since) != 12345*time.Microsecond || p.EndAt.Sub(clock.Since) != 1000230*time.Microsecond {
+		t.Fatal(p)
 	}
 }
