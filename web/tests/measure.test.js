@@ -273,3 +273,14 @@ test('failed or aborted full-size uploads are never resent', async () => {
     assert.ok(uploads.at(-1) instanceof Blob)
   }
 })
+
+test('HTTP graph uses measured intervals with the final read and no warm-up', async () => {
+  const { run, updates } = fixture()
+  await run()
+  const samples = updates.filter(event => event.interval)
+  assert.deepEqual(samples.map(({ phase, interval: { start, end } }) => [phase, start, end]), [
+    ['download', 0, 9.999], ['download', 9.999, 10.01], ['upload', 0, 3.5],
+    ['upload', 3.5, 7], ['upload', 7, 10.5],
+  ])
+  assert.equal(samples[1].interval.mbps, mbps(100, 11))
+})

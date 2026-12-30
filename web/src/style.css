@@ -27,12 +27,6 @@ article {
   padding: 0 24px 36px;
   box-shadow: 0 20px 60px #2348880e, 0 4px 12px #23488805;
 }
-.dial { width: min(100%, 480px, 55svh); margin: -6px auto 0; position: relative; container-type: inline-size }
-.dial svg { display: block; width: 100% }
-.readout { position: absolute; inset: 41% 0 0; color: #607090; font-size: 4.4cqw; font-weight: 500 }
-.status { display: block; font-size: 3.75cqw; color: #4058c8; font-weight: 600 }
-strong { display: block; color: #101d40; font-size: 18cqw; letter-spacing: -.065em; line-height: 1.15; margin: 1.8cqw 0 }
-.compact { font-size: 16cqw }
 button {
   margin: -4px auto 0;
   position: relative;
@@ -70,7 +64,6 @@ small { margin-left: 6px; font-size: 14px; color: #617191; letter-spacing: norma
   img { width: 32px; height: 32px }
   .server { gap: 6px; font-size: 12px }
   article { padding: 0 6px 24px; border-radius: 24px }
-  .dial { margin-top: -8px }
   button { height: 50px; font-size: 16px }
   dl { grid-template-columns: repeat(2, 1fr); row-gap: 24px; margin: 24px 8px 0; padding-top: 22px }
   dl .latency { border-left: none }
@@ -78,7 +71,6 @@ small { margin-left: 6px; font-size: 14px; color: #617191; letter-spacing: norma
   dd { font-size: 23px; margin-top: 6px }
   small { font-size: 13px }
 }
-.dial text { font-size: 16px; font-weight: 600; fill: #485878 }
 .timing {
   display: flex;
   justify-content: center;
@@ -168,3 +160,7 @@ thead { background: #f6f8ff }
   table { font-size: 13px }
   th { font-size: 12px }
 }
+.quick-speed { margin-top: 24px; color: #4058c8; font-weight: 600 }
+.quick-speed div { font-size: clamp(36px, 6vw, 58px); letter-spacing: -.05em; color: #131f40 }
+.quick-speed small { font-size: 18px }
+.quick-speed + figure { margin: 8px auto 20px; max-width: 680px }
