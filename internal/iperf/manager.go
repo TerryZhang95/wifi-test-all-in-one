@@ -75,8 +75,9 @@ func (s Snapshot) ValidRecord() bool {
 
 // Manager owns its active task through process exit, including pauses between runs.
 type Manager struct {
-	path  string
-	pause time.Duration
+	path     string
+	embedded func(context.Context, Spec, string) (*process, error)
+	pause    time.Duration
 
 	mu         sync.Mutex
 	state      Snapshot
@@ -95,9 +96,13 @@ func New(path string) *Manager {
 		state: Snapshot{Phase: "idle", Results: []Result{}, Samples: []Sample{}}}
 }
 
-// NewIndependent shares only the trusted executable path. A server can keep
+// NewIndependent shares only the trusted engine. A server can keep
 // listening while the same dashboard starts and stops a client.
-func (m *Manager) NewIndependent() *Manager { return New(m.path) }
+func (m *Manager) NewIndependent() *Manager {
+	other := New(m.path)
+	other.embedded = m.embedded
+	return other
+}
 
 // SetOnFinish installs a synchronous terminal observer. The callback may read
 // snapshots, but must not wait for Close. It runs before the terminal phase
@@ -109,7 +114,15 @@ func (m *Manager) SetOnFinish(fn func(Snapshot)) {
 }
 
 func (m *Manager) Start(spec Spec) (Snapshot, error) {
-	if !spec.valid() || !filepath.IsAbs(m.path) {
+	if m.embedded != nil {
+		if spec.Role != "client" {
+			return Snapshot{}, ErrInvalid
+		}
+		spec.Latency = false // mobile clients cannot spawn the system ping tool
+	} else if !filepath.IsAbs(m.path) {
+		return Snapshot{}, ErrInvalid
+	}
+	if !spec.valid() {
 		return Snapshot{}, ErrInvalid
 	}
 	m.mu.Lock()
@@ -254,11 +267,11 @@ func (m *Manager) execute(ctx context.Context, spec Spec) {
 }
 
 func (m *Manager) run(ctx context.Context, spec Spec) string {
-	if spec.LocalTarget {
+	if spec.LocalTarget && m.embedded == nil {
 		endpoint := spec.Address + ":" + strconv.Itoa(spec.Port)
 		switch localListener(ctx, spec) {
 		case noListener:
-			return "No server is listening on " + endpoint + " on this Mac. Enter the other Mac’s server address, or start a listener in Server."
+			return "No server is listening on " + endpoint + " on this device. Enter the other device’s server address, or start a listener in Server."
 		case otherListener:
 			return "Another program is listening on " + endpoint + ". Check the iPerf3 address and port."
 		}

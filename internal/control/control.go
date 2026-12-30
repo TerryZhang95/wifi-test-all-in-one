@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -74,6 +75,7 @@ type controller struct {
 	history                    *history
 	discovery                  discovery
 	host, token, engineVersion string
+	platform, session          string
 	build                      version.Info
 	local                      func() []endpoint
 }
@@ -81,7 +83,11 @@ type controller struct {
 // New requires a listener already bound to 127.0.0.1. Start a new session on
 // each launch so a previous browser tab cannot replay its control credentials.
 func New(host string, root fs.FS, engine *iperf.Manager, engineVersion string) (*http.Server, func()) {
-	c := &controller{host: host, token: rand.Text(), build: version.Read(root), engineVersion: engineVersion, local: interfaces, history: newHistory()}
+	c := &controller{platform: runtime.GOOS, host: host, token: rand.Text(), build: version.Read(root), engineVersion: engineVersion, local: interfaces, history: newHistory()}
+	return c.bind(root, engine), c.close
+}
+
+func (c *controller) bind(root fs.FS, engine *iperf.Manager) *http.Server {
 	c.client.init(c, engine)
 	c.server.init(c, engine.NewIndependent())
 	c.latest.Store(&c.client)
@@ -99,7 +105,7 @@ func New(host string, root fs.FS, engine *iperf.Manager, engineVersion string) (
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
-			w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+			w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'none'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 			origin, site := r.Header.Get("Origin"), r.Header.Get("Sec-Fetch-Site")
 			if r.Host != c.host || (origin != "" && origin != "http://"+c.host) ||
 				(site != "" && site != "none" && site != "same-origin" && r.URL.Path != "/native") {
@@ -108,7 +114,7 @@ func New(host string, root fs.FS, engine *iperf.Manager, engineVersion string) (
 			}
 			mux.ServeHTTP(w, r)
 		}),
-	}, c.close
+	}
 }
 
 func (c *controller) close() {
@@ -155,16 +161,29 @@ func (c *controller) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if action == "info" {
+		roles := []string{"client", "server"}
+		if c.session != "" {
+			if r.Header.Get("X-WiFi-Session") != c.session {
+				fail(w, 403, "This session has expired. Reload the dashboard.")
+				return
+			}
+			roles = roles[:1]
+		}
 		msg := ""
 		if c.engineVersion == "" {
 			msg = "The bundled iPerf3 engine is unavailable. Reinstall WiFi Test or use Browser quick test."
 		}
 		respond(w, 200, map[string]any{"version": c.build.Version, "revision": c.build.Revision,
-			"engineVersion": c.engineVersion, "token": c.token, "addresses": c.local(), "roles": []string{"client", "server"}, "available": msg == "", "error": msg})
+			"engineVersion": c.engineVersion, "token": c.token, "addresses": c.local(), "platform": c.platform, "roles": roles, "available": msg == "", "error": msg})
 		return
 	}
 	if r.Header.Get("X-WiFi-Token") != c.token || (method == http.MethodPost && r.Header.Get("Origin") != "http://"+c.host) {
 		fail(w, 403, "This session has expired. Reload the dashboard.")
+		return
+	}
+	if c.session != "" && (action == "reveal" || action == "local-servers" || (action == "status" && r.URL.Query().Get("role") == "server")) ||
+		c.platform != "darwin" && (action == "browse" || action == "peers") {
+		fail(w, 404, "Unknown control endpoint.")
 		return
 	}
 	switch action {
@@ -195,6 +214,10 @@ func (c *controller) handle(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		interfaces := c.local()
+		if c.session != "" && (spec.Role != "client" || spec.Latency || isLocal(interfaces, spec.Address)) || c.platform != "darwin" && spec.Advertise {
+			fail(w, 400, "Unsupported test settings. Check the address, port and options.")
+			return
+		}
 		if !allowed(spec.Spec, interfaces) {
 			fail(w, 400, "Choose a local interface or enter an IPv4 address on a directly connected network.")
 			return
@@ -265,7 +288,7 @@ func (c *controller) handle(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "Choose a directly connected IPv4 address.")
 			return
 		}
-		respond(w, 200, inspectNetwork(address, ""))
+		respond(w, 200, c.inspectNetwork(address, ""))
 		return
 	case "browse":
 		var req struct {
@@ -283,7 +306,7 @@ func (c *controller) handle(w http.ResponseWriter, r *http.Request) {
 	case "local-servers":
 		servers, err := iperf.LocalServers(r.Context())
 		if err != nil {
-			fail(w, 503, "Unable to check iPerf3 on this Mac.")
+			fail(w, 503, "Unable to check iPerf3 on this device.")
 			return
 		}
 		local := c.local()

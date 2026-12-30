@@ -77,19 +77,28 @@ export function summary(task) {
 }
 
 // Keep session credentials private to the loopback transport.
-export function localControl(request = fetch) {
+export function localControl(request = fetch, fragment = globalThis.location?.hash) {
   let token
   let browsing = Promise.resolve()
   async function send(path, body) {
     const headers = path === 'info' ? {} : { 'X-WiFi-Token': token }
-    const options = { headers, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(5000) }
+    const session = /^#session=([A-Z2-7]{26,64})$/.exec(fragment)?.[1]
+    if (path === 'info' && session) headers['X-WiFi-Session'] = session
+    const controller = new AbortController()
+    const options = { headers, cache: 'no-store', redirect: 'error', signal: controller.signal }
     if (body) {
       headers['Content-Type'] = 'application/json'
       options.method = 'POST'
       options.body = JSON.stringify(body)
     }
-    const response = await request('/api/native/' + path, options)
-    const data = await response.json()
+    const timer = setTimeout(() => controller.abort(), 5000)
+    let response, data
+    try {
+      response = await request('/api/native/' + path, options)
+      data = await response.json()
+    } finally {
+      clearTimeout(timer)
+    }
     if (!response.ok) {
       const error = new Error(data.error || 'Request failed.')
       error.rejected = response.status === 400 || response.status === 409

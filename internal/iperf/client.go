@@ -139,7 +139,13 @@ func (m *Manager) measure(ctx context.Context, s Spec, dir string) (Result, stri
 }
 
 func (m *Manager) attempt(ctx context.Context, s Spec, dir string) (Result, string) {
-	p, err := m.launch(ctx, clientArgs(s, dir)...)
+	var p *process
+	var err error
+	if m.embedded != nil {
+		p, err = m.embedded(ctx, s, dir)
+	} else {
+		p, err = m.launch(ctx, clientArgs(s, dir)...)
+	}
 	if err != nil {
 		return Result{}, launchFailed
 	}

@@ -8,9 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -24,6 +26,7 @@ func record(at time.Time) snapshot {
 
 func TestHistoryLifecycle(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("APPDATA", t.TempDir())
 	h := newHistory()
 	if p, err := h.list(""); err != nil || p.Records == nil || len(p.Records) != 0 {
 		t.Fatal(p, err)
@@ -48,7 +51,7 @@ func TestHistoryLifecycle(t *testing.T) {
 	}
 	s := want[0]
 	file := filepath.Join(h.dir, s.FileName)
-	if fi, err := os.Stat(file); err != nil || fi.Mode().Perm()&0077 != 0 {
+	if fi, err := os.Stat(file); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm()&0077 != 0 {
 		t.Fatal(fi, err)
 	}
 	if h.save(&s) == nil {
@@ -89,6 +92,9 @@ func TestHistoryRejectsUnsafeOrBrokenFiles(t *testing.T) {
 	}
 	b.FileName = filename(at, 2)
 	if err := os.Symlink(filepath.Join(h.dir, a.FileName), filepath.Join(h.dir, b.FileName)); err != nil {
+		if runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(1314)) {
+			t.Skip("creating a symlink requires Windows Developer Mode or permission")
+		}
 		t.Fatal(err)
 	}
 	bad := record(at)
@@ -112,6 +118,9 @@ func TestHistoryRejectsUnsafeOrBrokenFiles(t *testing.T) {
 	}
 	link := filepath.Join(t.TempDir(), "Results")
 	if err := os.Symlink(h.dir, link); err != nil {
+		if runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(1314)) {
+			t.Skip("creating a symlink requires Windows Developer Mode or permission")
+		}
 		t.Fatal(err)
 	}
 	h.dir = link
@@ -342,6 +351,9 @@ func TestHistoryRevalidatesCachedNamesAndIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(filepath.Join(t.TempDir(), "outside"), path); err != nil {
+		if runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(1314)) {
+			t.Skip("creating a symlink requires Windows Developer Mode or permission")
+		}
 		t.Fatal(err)
 	}
 	if h.apply("reveal", b.ID) == nil {

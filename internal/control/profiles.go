@@ -180,7 +180,7 @@ func (c *controller) handleProfiles(w http.ResponseWriter, r *http.Request, acti
 		return
 	}
 	if err != nil {
-		fail(w, 500, "Cannot access saved profiles on this Mac.")
+		fail(w, 500, "Cannot access saved profiles on this device.")
 		return
 	}
 	respond(w, 200, map[string]any{"profiles": items})

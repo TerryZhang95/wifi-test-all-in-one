@@ -103,13 +103,13 @@ export function LocalServers({ engine, choose, managed }) {
     }
   }, [engine, revision])
   const servers = (result?.servers ?? []).filter(server => !sameEndpoint(server, managed))
-  const failure = result?.unavailable ? t('Could not check iPerf3 on this Mac.', '无法检查本机的 iPerf3 服务。') :
+  const failure = result?.unavailable ? t('Could not check iPerf3 on this device.', '无法检查本机的 iPerf3 服务。') :
     result?.error && messageText(result.error)
   if (managed && !servers.length && !failure) return null
   return <div class="local-servers" role="group" aria-label={t('External iPerf3 servers', '其他程序启动的 iPerf3 服务')}>
     <div>
-      <p role={failure ? 'alert' : 'status'}>{!result ? t('Checking this Mac…', '正在检查本机…') : failure ||
-        (servers.length ? t('External iPerf3 on this Mac', '本机的外部 iPerf3 服务') :
+      <p role={failure ? 'alert' : 'status'}>{!result ? t('Checking this device…', '正在检查本机…') : failure ||
+        (servers.length ? t('External iPerf3 on this device', '本机的外部 iPerf3 服务') :
           t('No local iPerf3 listener', '本机没有正在监听的 iPerf3 服务'))}</p>
       <button type="button" class="advanced" aria-label={t('Refresh local servers', '刷新本机服务端列表')} aria-disabled={!result}
         onClick={() => {

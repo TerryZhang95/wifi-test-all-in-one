@@ -16,7 +16,7 @@ test('choose Simplified Chinese for Chinese locales, prefer an explicit choice, 
 
 test('switching translates existing values without modifying data or unknown diagnostics', tcase => {
   tcase.after(() => setLanguage('en'))
-  const raw = 'No server is listening on 127.0.0.1:5201 on this Mac. Enter the other Mac’s server address, or start a listener in Server.'
+  const raw = 'No server is listening on 127.0.0.1:5201 on this device. Enter the other device’s server address, or start a listener in Server.'
   const trouble = 'Another program is listening on 192.168.1.5:5201. Check the iPerf3 address and port.'
   setLanguage('zh-Hans')
   setLanguage('bogus')
