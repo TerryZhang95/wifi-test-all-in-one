@@ -134,3 +134,46 @@ func TestPathChangeAndFailure(t *testing.T) {
 		t.Fatal("missing save error")
 	}
 }
+
+func TestHistoryTenPerPageAndDeletedCursor(t *testing.T) {
+	h := &history{dir: t.TempDir()}
+	now := time.Now().UTC()
+	var newest []snapshot
+	for i := 0; i < 21; i++ {
+		s := record(now.Add(time.Duration(i) * time.Second))
+		if err := h.save(s); err != nil {
+			t.Fatal(err)
+		}
+		newest = append([]snapshot{s}, newest...)
+	}
+	first, err := h.list("")
+	if err != nil || len(first.Records) != 10 || first.Next != newest[9].ID {
+		t.Fatalf("first page length %d, next %q, err %v", len(first.Records), first.Next, err)
+	}
+	// Saving another result must not shift the page boundary mid-navigation.
+	if err := h.save(record(now.Add(time.Minute))); err != nil {
+		t.Fatal(err)
+	}
+	second, err := h.list(first.Next)
+	if err != nil || len(second.Records) != 10 || second.Next != newest[19].ID {
+		t.Fatalf("second page length %d, next %q, err %v", len(second.Records), second.Next, err)
+	}
+	last, err := h.list(second.Next)
+	if err != nil || len(last.Records) != 1 || last.Next != "" ||
+		!reflect.DeepEqual(append(append(first.Records, second.Records...), last.Records...), newest) {
+		t.Fatal("unstable history cursor or incorrect last page", err)
+	}
+	if err := os.Remove(filepath.Join(h.dir, newest[20].FileName)); err != nil {
+		t.Fatal(err)
+	}
+	second, err = h.list(first.Next)
+	if err != nil || len(second.Records) != 10 || second.Next != "" {
+		t.Fatal("exactly 10 remaining records should have no next page", err)
+	}
+	if err := os.Remove(filepath.Join(h.dir, newest[9].FileName)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.list(first.Next); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("stale cursor must not silently return a different page", err)
+	}
+}

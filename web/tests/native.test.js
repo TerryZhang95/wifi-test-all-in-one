@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
-import { comparable, localTime, validBitrate, validRecord, defaults, localAddress, localControl, observe, rememberedPeer, serverRequest, receiverRow, selfTest, summary, validAddress, validPort } from '../src/native.js'
+import { applySettings, protocolDefaults, comparable, localTime, validBitrate, validRecord, defaults, localAddress, localControl, observe, rememberedPeer, serverRequest, receiverRow, selfTest, summary, validAddress, validPort } from '../src/native.js'
 
 const spec = { role: 'client', address: '192.168.0.2', port: 5201, ...defaults }
 const warmup = { spec, id: 'a', seq: 1, phase: 'warmup', direction: 'download', run: 1 }
@@ -254,4 +254,29 @@ test('entering Server binds the chosen local endpoint and never advertises loopb
     { role: 'server', ...loopback, advertise: false })
   assert.equal(serverRequest(lan, [loopback], false), null)
   assert.equal(serverRequest({ ...lan, port: '0' }, addresses, false), null)
+})
+
+test('TCP and UDP keep separate applied values when switching and resetting protocols', () => {
+  assert.deepEqual(protocolDefaults.udp, { ...defaults, protocol: 'udp', bitrate: 100 })
+  const tcp = { ...defaults, direction: 'download', streams: 3, duration: 30, warmup: 0, runs: 3, latency: false }
+  const first = applySettings(protocolDefaults, tcp)
+  assert.deepEqual(first.tcp, tcp)
+  assert.deepEqual(first.udp, protocolDefaults.udp)
+  const next = applySettings(first, { ...first.udp, direction: 'upload', duration: 5, bitrate: '275' })
+  assert.deepEqual(next.udp, { ...protocolDefaults.udp, direction: 'upload', duration: 5, bitrate: 275 })
+  assert.deepEqual(next.tcp, tcp)
+  const reset = applySettings(next, protocolDefaults.udp)
+  assert.deepEqual(reset.udp, protocolDefaults.udp)
+  assert.deepEqual(reset.tcp, tcp)
+  assert.equal(next.udp.bitrate, 275)
+})
+
+test('invalid targets leave applied settings untouched and host snapshots restore protocol fields', () => {
+  for (const bitrate of ['0', '', '1.5', '1e2', 1001]) {
+    assert.equal(applySettings(protocolDefaults, { ...protocolDefaults.udp, bitrate }), protocolDefaults)
+  }
+  const restored = applySettings(protocolDefaults, { ...defaults, protocol: 'udp', streams: 3, bitrate: '50' })
+  assert.equal(restored.udp.streams, 1)
+  assert.equal(restored.udp.bitrate, 50)
+  assert.deepEqual(applySettings(restored, { streams: 3 }).tcp, { ...defaults, streams: 3 })
 })

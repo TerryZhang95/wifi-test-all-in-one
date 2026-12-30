@@ -1,0 +1,23 @@
+.history-tools, .history-tools > div, .history-tools nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.history-tools { margin-top: 12px; justify-content: space-between }
+.history-tools > div { flex: 1 1 310px }
+.history-tools label { cursor: pointer; min-height: 44px; gap: 8px; padding-left: 7px }
+.history-tools button { padding: 0 12px }
+.history-tools .danger { color: #b72b2b; border-color: #f0cacc }
+.history-tools nav, .history-tools span { font-size: 14px; color: #485878 }
+.history-tools nav { justify-content: center; margin-left: auto }
+.history .compare-check { min-height: 44px }
+.history .record-actions [aria-pressed=true] { background: #eaf0ff; border-color: #4058c8 }
+.history .record:has(.compare-check input:checked) { background: #f4f7ff }
+.history .record:has(.compare-check input:checked) .record-row { border-color: #b4c7fa }
+@media (max-width: 480px) {
+  .history-tools button { padding: 0 8px; font-size: 13px }
+  .history-tools nav { width: 100% }
+  .history .record-actions { display: grid; grid-template-columns: 1fr 1fr }
+  .history .record-actions button { grid-area: auto; padding: 0 4px }
+}

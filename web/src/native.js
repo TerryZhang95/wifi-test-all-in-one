@@ -1,6 +1,23 @@
 import { medians } from './measure.js'
 
 export const defaults = Object.freeze({ protocol: 'tcp', bitrate: 0, latency: true, direction: 'both', streams: 1, duration: 10, warmup: 1, runs: 1 })
+export const protocolDefaults = Object.freeze({
+  tcp: defaults,
+  udp: Object.freeze({ ...defaults, protocol: 'udp', bitrate: 100 }),
+})
+
+// The host may omit zero-valued fields on reconnect. Keep each protocol's
+// preferences separate and use numeric values in every start request.
+export function applySettings(previous, draft) {
+  const protocol = draft.protocol || 'tcp'
+  const udp = protocol === 'udp'
+  if (udp && !validBitrate(draft.bitrate)) return previous
+  const settings = { ...protocolDefaults[protocol], ...draft, protocol,
+    streams: udp ? 1 : draft.streams ?? defaults.streams,
+    bitrate: udp ? Number(draft.bitrate) : 0 }
+  return { ...previous, [protocol]: settings }
+}
+
 export const active = phase => !['idle', 'complete', 'error', 'cancelled'].includes(phase)
 
 export function validAddress(address) {

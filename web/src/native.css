@@ -44,7 +44,6 @@
   min-width: 0;
 }
 .native .title { display: flex; justify-content: space-between; align-items: center; gap: 8px }
-.configuration .title + p { margin-top: -8px }
 .configuration .advanced { padding: 0 12px }
 .configuration label { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); font-size: 14px }
 .configuration input, .configuration select {
@@ -82,8 +81,13 @@ main:has(.native) { width: min(1080px, 94vw) }
 .protocols { margin: 0; background: #f0f4fd; padding: 3px; border-radius: 12px }
 .protocols button { border-radius: 10px }
 .protocols button[aria-pressed=true], .udp-target button[aria-pressed=true] { color: white; background: #3b54c8; border-color: #3b54c8 }
-.udp-target { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, auto); gap: 6px; align-items: end }
-.configuration .udp-target button { grid-area: auto; padding: 0 10px; border-radius: 10px }
+.protocol-settings { display: grid; gap: 2px }
+.protocol-settings button { grid-area: auto; margin-bottom: 4px; border-radius: 10px }
+.udp-target { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, auto); gap: 6px; align-items: end; margin: 8px 0 }
+.udp-target label { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr) }
+.udp-target input { min-width: 0; height: 44px; padding: 0 10px; color: inherit; font: inherit; font-size: 16px; border-radius: 10px; border: 1px solid #d5def4 }
+.udp-target input[aria-invalid=true] { border-color: #a33526 }
+.udp-target button { padding: 0 12px; border-radius: 10px }
 .configuration .check { display: flex; justify-content: flex-start; gap: 8px; min-height: 40px; cursor: pointer }
 .native input[type=checkbox] { flex: none; margin: 0; width: 18px; height: 18px; accent-color: #3856c8 }
 .discovery { margin-top: -6px; margin-bottom: -6px }
@@ -108,6 +112,10 @@ main:has(.native) { width: min(1080px, 94vw) }
 .comparison th, .comparison td { padding: 10px; min-width: 112px }
 .comparison table { margin-top: 10px }
 .save-error { display: grid; gap: 8px; margin-top: 12px }
+.modes button { flex-direction: column; gap: 3px; padding: 10px 5px; min-width: 0 }
+.modes button span { font-size: 12px; font-weight: 500; white-space: normal; overflow-wrap: anywhere }
+.modes { margin-bottom: 10px }
+
 @container (max-width: 400px) {
   .radio { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .rtt { grid-template-columns: 1fr }
@@ -125,6 +133,7 @@ main:has(.native) { width: min(1080px, 94vw) }
   .listener { padding: 16px 0 }
 }
 @media (max-width: 480px) {
+  .modes button span { font-size: 11px }
   .native header span { font-size: 12px; text-align: right }
   .workspace, .history { padding: 16px }
   .native h2 { font-size: 18px }
@@ -132,26 +141,14 @@ main:has(.native) { width: min(1080px, 94vw) }
   .configuration .advanced { padding: 0 8px }
   .endpoint { gap: 8px; grid-template-columns: minmax(0, 1fr) 76px }
   .configuration input { padding: 0 6px }
-  .configuration .udp-target button, .record-actions button { padding: 0 8px; font-size: 13px }
+  .udp-target button, .record-actions button { padding: 0 8px; font-size: 13px }
   .record-detail, .comparison { padding: 10px }
   .native .history > p { margin-top: 6px }
 }
 @media (max-width: 790px) {
-  .busy .configuration > :is(.title, .title + p, label, .endpoint, .bind, .protocols, .udp-target) { display: none }
+  .busy .configuration > :is(h2, h2 + p, label, .endpoint, .bind, .protocols), .busy .protocol-settings button { display: none }
   .busy .configuration { gap: 8px }
   .busy .route { padding: 10px 14px }
-}
-.modes button { flex-direction: column; gap: 3px; padding: 10px 5px; min-width: 0 }
-.modes button span { font-size: 12px; font-weight: 500; white-space: normal; overflow-wrap: anywhere }
-.modes { margin-bottom: 10px }
-.native .server-options { margin: 0 4px 12px; border: 0; padding: 0; color: #485878 }
-.server-options summary { width: fit-content; cursor: pointer; font-weight: 600; font-size: 14px; padding: 5px 0 }
-.server-options[open] { padding: 12px 18px; background: white; border-radius: 14px }
-.server-options .bind { max-width: 460px; grid-template-columns: minmax(0, 1fr) 100px; margin: 10px 0 }
-.server-options .check { grid-column: 1 / -1 }
-@media (max-width: 480px) {
-  .server-options .bind { grid-template-columns: minmax(0, 1fr) }
-  .modes button span { font-size: 11px }
 }
 .local-servers { padding: 6px 10px; border-radius: 10px; background: #f4f7ff }
 .local-servers > div { display: flex; align-items: center; gap: 8px; justify-content: space-between }
