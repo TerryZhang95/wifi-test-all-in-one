@@ -1,8 +1,14 @@
+import { t } from './i18n.js'
+
 export const defaults = Object.freeze({
   direction: 'both', duration: 10, blockBytes: 0, interval: 200, warmup: 1, runs: 1, pause: 5,
 })
 
-export const directions = { both: 'Download then upload', download: 'Download', upload: 'Upload' }
+export const directions = {
+  get both() { return t('Download then upload', '先下载后上传') },
+  get download() { return t('Download', '下载') },
+  get upload() { return t('Upload', '上传') },
+}
 
 export function estimate({ direction, duration, warmup, runs, pause }) {
   return (duration + warmup) * (direction === 'both' ? 2 : 1) * runs + pause * (runs - 1)

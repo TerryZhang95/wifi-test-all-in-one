@@ -1,5 +1,6 @@
 /** @jsxImportSource preact */
 import { useState } from 'preact/hooks'
+import { isChinese, setLanguage, t } from './i18n.js'
 import logo from './wifi.svg'
 
 const key = 'wifi-test-theme'
@@ -17,7 +18,7 @@ applyTheme(preferred)
 
 export function AppHeader({ children }) {
   const [light, setLight] = useState(document.documentElement.dataset.theme === 'light')
-  const label = light ? 'Switch to dark theme' : 'Switch to light theme'
+  const label = light ? t('Switch to dark theme', '切换到深色主题') : t('Switch to light theme', '切换到浅色主题')
   function toggle() {
     applyTheme(!light)
     setLight(!light)
@@ -26,6 +27,9 @@ export function AppHeader({ children }) {
   return <header class="app-header">
     <h1><img src={logo} width="40" height="40" alt="" />WiFi Test</h1>
     {children}
+    <button type="button" class="language-switch" lang={t('zh-Hans', 'en')}
+      title={t('切换到简体中文', 'Switch to English')}
+      onClick={() => setLanguage(isChinese() ? 'en' : 'zh-Hans')}>{t('中文', 'English')}</button>
     <button type="button" class="theme-switch" title={label} aria-label={label} onClick={toggle}>
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"
         stroke-linecap="round" stroke-linejoin="round">

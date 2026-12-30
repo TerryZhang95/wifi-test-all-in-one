@@ -1,12 +1,14 @@
+import { runLabel, t } from './i18n.js'
+import { directions as directionNames } from './settings.js'
 import { wifiAt } from './wifi-series.js'
 
 export const metrics = {
-  download: { name: 'Download', color: 'var(--plot-down)', unit: 'Mbps' },
-  upload: { name: 'Upload', color: 'var(--plot-up)', unit: 'Mbps' },
+  download: { get name() { return directionNames.download }, color: 'var(--plot-down)', unit: 'Mbps' },
+  upload: { get name() { return directionNames.upload }, color: 'var(--plot-up)', unit: 'Mbps' },
   rssi: { name: 'RSSI', color: 'var(--plot-rssi)', legendPath: 'M3 13v-2m5 2V8m5 5V5m5 8V2', unit: 'dBm' },
-  noise: { name: 'Noise', color: 'var(--plot-noise)', legendPath: 'M1 8h3l2-5 3 10 3-8 3 6 2-3h4', unit: 'dBm' },
+  noise: { get name() { return t('Noise', '噪声') }, color: 'var(--plot-noise)', legendPath: 'M1 8h3l2-5 3 10 3-8 3 6 2-3h4', unit: 'dBm' },
   snr: { name: 'SNR', color: 'var(--plot-snr)', legendPath: 'M4 2h14M4 14h14M11 4v8M8 6l3-3 3 3M8 10l3 3 3-3', unit: 'dB' },
-  txRate: { name: 'Tx Link Rate', color: 'var(--plot-tx)', legendPath: 'M5 3l5 5-5 5m8-10 5 5-5 5', unit: 'Mbps' },
+  txRate: { get name() { return t('Tx Link Rate', '发送链路速率') }, color: 'var(--plot-tx)', legendPath: 'M5 3l5 5-5 5m8-10 5 5-5 5', unit: 'Mbps' },
 }
 
 export const directions = ['download', 'upload']
@@ -14,6 +16,19 @@ export const radio = ['rssi', 'noise', 'snr', 'txRate']
 
 export const uploadDash = '8 6'
 export const recordDashes = ['', '8 3', '2 4', '9 4 2 4']
+
+export function runDescription(run) {
+  return runLabel(run) + t(' throughput in Mbps over measured seconds', '的吞吐量曲线（Mbps），横轴为测量时间（秒）')
+}
+
+export function phaseLabel(phase) {
+  switch (phase) {
+    case 'pause': return t('Pause', '暂停')
+    case 'latency': return t('Idle RTT', '空闲延迟')
+    case 'warmup': return t('Warm-up', '预热')
+    case 'starting': return t('Connecting', '连接中')
+  }
+}
 
 export function tickLabels(low, high, count) {
   return Array.from({ length: count + 1 }, (_, i) =>

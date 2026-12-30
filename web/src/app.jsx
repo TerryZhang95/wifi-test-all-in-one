@@ -1,18 +1,31 @@
 /** @jsxImportSource preact */
 import { render } from 'preact'
 import './style.css'
+import { t, messageText } from './i18n.js'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { SpeedChart } from './chart.jsx'
 import { Icon, format } from './display.jsx'
 import { Advanced } from './advanced.jsx'
-import { defaults } from './settings.js'
+import { defaults, directions } from './settings.js'
 import { medians } from './measure.js'
 import { AppHeader } from './header.jsx'
 import './quick.css'
 
-const labels = { download: 'Download', upload: 'Upload', latency: 'Latency', jitter: 'Jitter' }
-const phases = { idle: 'Ready', latency: 'Testing latency', download: 'Downloading', upload: 'Uploading',
-  pause: 'Paused', complete: 'Complete', error: 'Incomplete', cancelled: 'Cancelled' }
+function labels() {
+  return { download: directions.download, upload: directions.upload, latency: t('Latency', '延迟'), jitter: t('Jitter', '抖动') }
+}
+
+function quickStatus(phase, results, summary) {
+  if (phase === 'complete') {
+    const direction = results.download == null ? directions.upload : directions.download
+    return direction + (summary ? t(' · Median', ' · 中位数') : t(' · Complete', ' · 已完成'))
+  }
+  return {
+    idle: t('Ready', '就绪'), latency: t('Testing latency', '正在测量延迟'),
+    download: t('Downloading', '正在下载'), upload: t('Uploading', '正在上传'),
+    pause: t('Paused', '轮间暂停'), error: t('Incomplete', '未完成'), cancelled: t('Cancelled', '已取消'),
+  }[phase]
+}
 
 function Timing({ state, settings }) {
   const [time, setTime] = useState(() => performance.timeOrigin + performance.now())
@@ -24,22 +37,22 @@ function Timing({ state, settings }) {
   const progress = Math.min(1, Math.max(0, (time - measuredAt) / (settings.duration * 1000)))
   if (phase === 'pause') {
     const remaining = Math.max(0, Math.min(settings.pause, Math.ceil((until - time) / 1000)))
-    return <div class="timing">Run {run + 1} of {settings.runs} in {remaining} s</div>
+    return <div class="timing">{t(`Run ${run + 1} of ${settings.runs} in ${remaining} s`, `${remaining} 秒后开始第 ${run + 1} 轮，共 ${settings.runs} 轮`)}</div>
   }
   return <div class="timing">
-    {settings.runs > 1 && <span>Run {run} of {settings.runs}</span>}
-    {phase !== 'latency' && (measuredAt == null ? (settings.warmup ? 'Warming up…' : 'Starting…')
-      : <><progress value={progress} max="1" aria-label={labels[phase] + ' progress'} /> {Math.floor(progress * 100)}%</>)}
+    {settings.runs > 1 && <span>{t(`Run ${run} of ${settings.runs}`, `第 ${run} 轮，共 ${settings.runs} 轮`)}</span>}
+    {phase !== 'latency' && (measuredAt == null ? (settings.warmup ? t('Warming up…', '正在预热…') : t('Starting…', '正在启动…'))
+      : <><progress value={progress} max="1" aria-label={labels()[phase] + t(' progress', '进度')} /> {Math.floor(progress * 100)}%</>)}
   </div>
 }
 
 function History({ rows }) {
-  return <div class="table-scroll" role="region" tabIndex="0" aria-label="Completed runs"><table>
-    <caption>Completed runs</caption>
-    <thead><tr><th>Run</th>{Object.entries(labels).map(([key, label]) =>
+  return <div class="table-scroll" role="region" tabIndex="0" aria-label={t('Completed runs', '已完成的轮次')}><table>
+    <caption>{t('Completed runs', '已完成的轮次')}</caption>
+    <thead><tr><th>{t('Run', '轮次')}</th>{Object.entries(labels()).map(([key, label]) =>
       <th key={key}>{label}<br />{key === 'download' || key === 'upload' ? 'Mbps' : 'ms'}</th>)}</tr></thead>
     <tbody>{rows.map((row, i) => <tr key={i}><th scope="row">{i + 1}</th>
-      {Object.keys(labels).map(key => <td key={key}>{format(row[key])}</td>)}</tr>)}</tbody>
+      {Object.keys(labels()).map(key => <td key={key}>{format(row[key])}</td>)}</tr>)}</tbody>
   </table></div>
 }
 
@@ -54,9 +67,7 @@ function App() {
   const running = ['latency', 'download', 'upload', 'pause'].includes(phase)
   const summary = !running && settings.runs > 1 && rows.length > 0
   const speed = ['complete', 'pause'].includes(phase) ? results.download ?? results.upload : state.speed ?? state.interval?.mbps
-  const status = phase === 'complete'
-    ? (results.download == null ? 'Upload' : 'Download') + (summary ? ' · Median' : ' · Complete')
-    : phases[phase]
+  const status = quickStatus(phase, results, summary)
 
   function stop(next) {
     worker.current?.terminate()
@@ -104,12 +115,13 @@ function App() {
     }
   }
 
-  const action = running ? 'Cancel' : phase === 'idle' ? 'Start' : phase === 'complete' ? 'Test again' : 'Retry'
+  const action = running ? t('Cancel', '取消') : phase === 'idle' ? t('Start', '开始测试')
+    : phase === 'complete' ? t('Test again', '重新测试') : t('Retry', '重试')
   return <>
     <AppHeader>
       <div class="server"><Icon name="server" />{location.host}</div>
       <button ref={advanced} class="advanced" disabled={running} aria-haspopup="dialog" onClick={() => setEditing(true)}>
-        <Icon name="settings" />Advanced
+        <Icon name="settings" />{t('Advanced', '高级设置')}
       </button>
     </AppHeader>
     {editing && <Advanced settings={settings} close={() => { setEditing(false); advanced.current?.focus() }} apply={next => {
@@ -127,11 +139,11 @@ function App() {
       </button>
       <div class="quick-feedback">
         {running && <Timing state={state} settings={settings} />}
-        {message && <p role="alert">{message}</p>}
-        {summary && <div class="timing">Median of {rows.length} completed {rows.length === 1 ? 'run' : 'runs'}</div>}
+        {message && <p role="alert">{messageText(message)}</p>}
+        {summary && <div class="timing">{t(`Median of ${rows.length} completed ${rows.length === 1 ? 'run' : 'runs'}`, `已完成 ${rows.length} 轮的中位数`)}</div>}
       </div>
       <dl>
-        {Object.entries(labels).map(([name, label]) => <div key={name} class={name}>
+        {Object.entries(labels()).map(([name, label]) => <div key={name} class={name}>
           <dt><Icon name={name} />{label}</dt>
           <dd>{format(name === phase ? state.speed : results[name])}
             <small>{name === 'download' || name === 'upload' ? 'Mbps' : 'ms'}</small>
@@ -144,13 +156,20 @@ function App() {
 }
 
 const root = document.querySelector('main')
+// Render the same root component so Preact retains test workers, drafts,
+// selected records and in-flight requests while switching language.
+function mount(Component) {
+  root.textContent = ''
+  const draw = () => render(<Component />, root)
+  window.addEventListener('wifi-test-language', draw)
+  draw()
+}
 if (location.pathname === '/native') {
-  root.textContent = 'Opening WiFi Test…'
-  import('./native.jsx').then(({ Native }) => {
-    root.textContent = ''
-    render(<Native />, root)
-  }).catch(() => { root.textContent = 'Cannot open native controls. Reopen WiFi Test from the Mac app.' })
+  root.textContent = t('Opening WiFi Test…', '正在打开 WiFi Test…')
+  import('./native.jsx').then(({ Native }) => mount(Native)).catch(() => {
+    root.textContent = t('Cannot open native controls. Reopen WiFi Test from the Mac app.', '无法打开控制面板，请从 Mac 应用重新打开 WiFi Test。')
+  })
 } else {
   root.classList.add('quick')
-  render(<App />, root)
+  mount(App)
 }

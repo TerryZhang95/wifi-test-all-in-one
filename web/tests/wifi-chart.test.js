@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { inspect, inspectionStops, metrics, plotBounds, radio, recordDashes, scale, tickLabels, uploadDash } from '../src/wifi-chart-model.js'
+import { language, setLanguage } from '../src/i18n.js'
+import {
+  directions, inspect, inspectionStops, metrics, phaseLabel, plotBounds, radio, recordDashes, runDescription,
+  scale, tickLabels, uploadDash,
+} from '../src/wifi-chart-model.js'
 import { wifiSeries } from '../src/wifi-series.js'
 
 const at = second => new Date(1760000000000 + second * 1000).toISOString()
@@ -63,6 +67,28 @@ test('the same legend identifies directions, wireless metrics and stable record 
   for (const path of icons) assert.match(path, /^M[0-9]/)
   assert.equal(uploadDash, '8 6')
   assert.deepEqual(recordDashes, ['', '8 3', '2 4', '9 4 2 4'])
+})
+
+test('chart labels follow language switches without changing units, directions or raw timeline data', context => {
+  const previous = language()
+  context.after(() => setLanguage(previous))
+  const keys = [...directions, ...radio]
+  const phases = ['starting', 'latency', 'warmup', 'pause']
+  const names = () => keys.map(key => metrics[key].name)
+  const units = () => keys.map(key => metrics[key].unit)
+  setLanguage('en')
+  const original = wifiSeries(record, 'timeline')
+  assert.deepEqual(names(), ['Download', 'Upload', 'RSSI', 'Noise', 'SNR', 'Tx Link Rate'])
+  setLanguage('zh-Hans')
+  assert.deepEqual(names(), ['下载', '上传', 'RSSI', '噪声', 'SNR', '发送链路速率'])
+  assert.deepEqual(units(), ['Mbps', 'Mbps', 'dBm', 'dBm', 'dB', 'Mbps'])
+  assert.deepEqual(phases.map(phaseLabel), ['连接中', '空闲延迟', '预热', '暂停'])
+  assert.match(runDescription(2), /^第 2 轮.*Mbps/)
+  assert.deepEqual(wifiSeries(record, 'timeline'), original)
+  setLanguage('en')
+  assert.deepEqual(names(), ['Download', 'Upload', 'RSSI', 'Noise', 'SNR', 'Tx Link Rate'])
+  assert.deepEqual(phases.map(phaseLabel), ['Connecting', 'Idle RTT', 'Warm-up', 'Pause'])
+  assert.equal(runDescription(2), 'Run 2 throughput in Mbps over measured seconds')
 })
 
 test('axes reserve space at both edges and thin time labels when zoomed or narrow', () => {

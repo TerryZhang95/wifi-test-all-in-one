@@ -21,6 +21,8 @@ app="$work/WiFi Test.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 node packaging/licenses.mjs "$app/Contents/Resources"
 install -m 644 assets/brand/SampleGate.icns "$app/Contents/Resources/SampleGate.icns"
+mkdir -p "$app/Contents/Resources/zh-Hans.lproj"
+install -m 644 packaging/zh-Hans.lproj/InfoPlist.strings "$app/Contents/Resources/zh-Hans.lproj/"
 prefix="WiFi-Test-$version"
 mac="$prefix-macOS-arm64.pkg"
 
@@ -62,6 +64,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>com.github.terryzhang95.wifitest</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
 <key>CFBundleName</key><string>WiFi Test</string>
 <key>CFBundleExecutable</key><string>WiFiTest</string>
 <key>CFBundleIconFile</key><string>SampleGate.icns</string>
