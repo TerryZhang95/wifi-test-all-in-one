@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"testing"
 	"time"
@@ -114,7 +115,7 @@ func TestLoopback(t *testing.T) {
 	var out struct {
 		End report `json:"end"`
 	}
-	if json.Unmarshal(raw, &out) != nil || out.End.Received == nil || out.End.Received.Rate <= 0 {
+	if json.Unmarshal(raw, &out) != nil || out.End.Received == nil || out.End.Received.Rate == nil || *out.End.Received.Rate <= 0 {
 		t.Fatal("missing CLI receiver result")
 	}
 	server.Close()
@@ -146,5 +147,74 @@ func TestLoopbackFailures(t *testing.T) {
 	m.Close()
 	if _, err := m.Start(s); !errors.Is(err, ErrBusy) {
 		t.Fatal(err)
+	}
+}
+
+func TestLoopbackUDPAndLatency(t *testing.T) {
+	path := loopback(t)
+	server, client := New(path), New(path)
+	defer server.Close()
+	defer client.Close()
+	addr := endpoint(t)
+	start(t, server, addr)
+	await(t, server, "listening", 3*time.Second)
+	s := clientSpec(addr.Port)
+	s.Protocol, s.Streams, s.Bitrate, s.Latency = "udp", 1, 10, true
+	var finished []Snapshot
+	client.SetOnFinish(func(s Snapshot) { finished = append(finished, s) })
+	task := start(t, client, s)
+	await(t, client, "latency", time.Second)
+	if err := client.Cancel(task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(finished) != 1 || finished[0].Phase != "cancelled" {
+		t.Fatal(finished)
+	}
+	start(t, client, s)
+	got := await(t, client, "complete", 25*time.Second)
+	if len(finished) != 2 || finished[1].ID != got.ID || len(got.Results) != 2 || got.LocalAddress != "127.0.0.1" || got.PathChanged {
+		t.Fatal(got)
+	}
+	if runtime.GOOS == "darwin" && (got.IdleMs == nil || got.IdleReplies < 3) {
+		t.Fatal("missing idle RTT", got)
+	}
+	for i, dir := range []string{"download", "upload"} {
+		r := got.Results[i]
+		if r.Direction != dir || r.Mbps <= 0 || r.PayloadBytes != 1200 || r.Packets == nil || *r.Packets <= 0 || r.LostPackets == nil || r.LostPercent == nil || r.JitterMs == nil {
+			t.Fatal(r)
+		}
+		if runtime.GOOS == "darwin" && (r.LoadedMs == nil || r.LoadedReplies < 3) {
+			t.Fatal("missing loaded RTT", r)
+		}
+		count := 0
+		for _, sample := range got.Samples {
+			if sample.Direction != dir {
+				continue
+			}
+			if sample.Run != 1 || sample.End <= sample.Start || sample.Sender != (dir == "upload") {
+				t.Fatal(sample)
+			}
+			count++
+		}
+		if count < 4 || count > 6 {
+			t.Fatal(got.Samples)
+		}
+		t.Logf("%s %.3f Mbps, %d/%d lost, jitter %.4f ms, %d loaded replies, %d intervals", dir, r.Mbps, *r.LostPackets, *r.Packets, *r.JitterMs, r.LoadedReplies, count)
+	}
+	*got.Results[0].Packets = 0
+	got.Samples[0].End = -1
+	copy := client.Snapshot()
+	if *copy.Results[0].Packets == 0 || copy.Samples[0].End <= 0 {
+		t.Fatal("shared sample or result")
+	}
+	await(t, server, "listening", time.Second)
+	s.Warmup = 0
+	task = start(t, client, s)
+	await(t, client, "running", 10*time.Second)
+	if err := client.Cancel(task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(finished) != 3 || finished[2].Phase != "cancelled" {
+		t.Fatal(finished)
 	}
 }
