@@ -15,6 +15,16 @@
 
 *截图展示的是单台 Mac 的回环测试。数据只在本机传输，图中速率不代表 Wi-Fi 速度。*
 
+## 其他平台的原生版本
+
+| 平台 | 当前交付 | 剩余验证 |
+| --- | --- | --- |
+| [Windows 10/11 x64](docs/windows.md) | 可构建未签名的当前用户安装包，支持原生客户端、服务端和浏览器快测 | [安装、运行与卸载](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/9) |
+| [iPhone 和 iPad，iOS 16+](docs/ios.md) | Xcode 工程，支持前台 TCP 和 UDP 客户端 | [SDK 构建、模拟器与签名真机](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/45) |
+| [Android 9+](docs/android.md) | Gradle 工程，支持 arm64 或 x86_64 前台 TCP 和 UDP 客户端 | [NDK 编译、APK 与设备测试](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/47) |
+
+使用手机测速时，先在同一局域网的电脑上启动 iPerf3 服务端，再在手机上输入电脑的 IPv4 地址和端口。测速期间请保持应用在前台。手机使用原生 iPerf3 传输数据，共享界面负责控制、历史和导出。详见[跨平台开发和验收计划](docs/platform-plan.md)。
+
 ## 安装 Mac 预览版
 
 支持搭载 **Apple 芯片** 且运行 **macOS 12 或更高版本** 的 Mac。可[从源码构建安装包](#从源码构建)，也可使用可信来源提供的 arm64 `.pkg` 和配套的 SHA-256 校验文件。核对校验值后，退出正在运行的 WiFi Test，再打开安装包。应用和引擎使用临时签名，安装包没有 Developer ID 签名，也未经过公证，macOS 可能阻止安装。

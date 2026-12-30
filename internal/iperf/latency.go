@@ -28,9 +28,14 @@ func routeSource(s Spec) string {
 	return c.LocalAddr().(*net.UDPAddr).IP.String()
 }
 
+var platformPing func(context.Context, string, string, int) latency
+
 // ping is best effort. Missing permissions or a host that blocks ICMP do not
 // stop the TCP/UDP measurement. Use only the validated numeric iPerf3 target.
 func ping(parent context.Context, target, source string, count int) latency {
+	if platformPing != nil {
+		return platformPing(parent, target, source, count)
+	}
 	if runtime.GOOS != "darwin" || source == "" {
 		return latency{}
 	}
@@ -68,6 +73,10 @@ func parsePing(output, target string, count int) latency {
 		samples = append(samples, ms)
 		seen[n] = true
 	}
+	return summarizePing(samples, count)
+}
+
+func summarizePing(samples []float64, count int) latency {
 	n := len(samples)
 	if n < 3 || n*5 < count*3 {
 		return latency{replies: n}

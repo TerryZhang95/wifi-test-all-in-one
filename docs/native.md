@@ -4,7 +4,7 @@ The [Mac app](../README.md#run-a-native-test) opens with no active listeners. Cl
 
 ## Check an installed or extracted build
 
-Use a trusted [app bundle](../packaging/README.md). For a local self-test, choose **Server** and verify that the status shows **Ready to listen**. Select **This Mac only (Loopback)** and click **Start server**. Switch to **Client**, click **Use** next to the listener and then **Start test**. The server remains available for another test. Stop the listener when finished.
+Use a trusted [app bundle](../packaging/README.md). For a local self-test, choose **Server** and verify that the status shows **Ready to listen**. Select **This device only (Loopback)** and click **Start server**. Switch to **Client**, click **Use** next to the listener and then **Start test**. The server remains available for another test. Stop the listener when finished.
 
 To check discovery of a separately managed server, run the bundled server from Terminal on an unused loopback port. Leave the dashboard in **Client** mode.
 
