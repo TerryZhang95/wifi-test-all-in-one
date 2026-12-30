@@ -4,7 +4,7 @@ import { Icon } from './display.jsx'
 import { directions, estimate } from './settings.js'
 import { active, defaults, localAddress, localControl, observe, rememberedPeer, selfTest, serverRequest, summary, validAddress, validBitrate, validPort } from './native.js'
 import { describe, Display, exportResult, History } from './results.jsx'
-import { Discovery, useNetwork } from './network.jsx'
+import { Discovery, LocalServers, useNetwork } from './network.jsx'
 import logo from './wifi.svg'
 import './native.css'
 
@@ -65,7 +65,7 @@ function ServerFields({ host, addresses, update, advertise, setAdvertise, disabl
     <label>Network interface
       <select disabled={disabled} value={host.address || ''} onChange={e => update({ address: e.target.value })}>
         {!host.address && <option value="" disabled>Choose an interface</option>}
-        {addresses.map(a => <option key={a.address} value={a.address}>{a.name} · {a.address}</option>)}
+        {addresses.map(a => <option key={a.address} value={a.address}>{a.address.startsWith('127.') ? 'This Mac only (Loopback)' : a.name} · {a.address}</option>)}
       </select>
     </label>
     <label>Server port<input disabled={disabled} inputMode="numeric" value={host.port}
@@ -298,6 +298,8 @@ export function Native({ engine }) {
               <label>Port<input disabled={locked} inputMode="numeric" value={port} onInput={e => update({ port: e.target.value })} /></label>
             </div>}
             {!server && <>
+              {!locked && transport.localServers && <LocalServers engine={transport} choose={update}
+                stopped={current.spec?.role === 'server' && current.phase === 'cancelled'} />}
               {!locked && transport.browse && <Discovery engine={transport} choose={update} />}
               <label>Note (optional)<input disabled={locked} placeholder="Add a test note" maxLength="240"
                 value={note} onInput={e => { change(); setNote(e.target.value) }} /></label>
@@ -309,7 +311,7 @@ export function Native({ engine }) {
             </>}
             {task.discoveryError && <p role="alert">{task.discoveryError}</p>}
             {server && !task.externalServer && <p>{!self && 'Use a trusted network. Other devices may connect. '}The server stops after 10 minutes of inactivity.</p>}
-            {self && <p class="warning">{server ? 'Loopback only. Other devices cannot connect.' : 'This address is on this Mac. To measure Wi-Fi, enter the other Mac’s IP and port.'}</p>}
+            {self && <p class="warning">{server ? 'Only this Mac can connect. To allow another device, select a LAN address.' : 'This address is on this Mac. To measure Wi-Fi, enter the other Mac’s IP and port.'}</p>}
             {(invalid || error || notice || task.error) && <p role="alert">{invalid || error || notice || task.error}</p>}
             {task.phase === 'error' && !server && udp && <p>Check that both TCP and UDP can reach this port.</p>}
             {running ? <button type="button" disabled={pending || offline} onClick={() => adapter.current.cancel()}>
