@@ -100,6 +100,7 @@ func (c *controller) bind(root fs.FS, engine *iperf.Manager) *http.Server {
 		files.ServeHTTP(w, r)
 	})
 	return &http.Server{
+		Addr:              c.host,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second,
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "no-store")

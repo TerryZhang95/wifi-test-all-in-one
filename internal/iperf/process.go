@@ -55,6 +55,11 @@ type process struct {
 	failure string // read only after events closes
 }
 
+// The Windows launcher attaches a kill-on-close job to each managed child.
+var startChild = func(cmd *exec.Cmd) (func(), error) {
+	return func() {}, cmd.Start()
+}
+
 func (m *Manager) launch(parent context.Context, args ...string) (*process, error) {
 	ctx, cancel := context.WithCancel(parent)
 	cmd := exec.CommandContext(ctx, m.path, append(args, "-4", "--json-stream", "--forceflush")...)
@@ -63,13 +68,15 @@ func (m *Manager) launch(parent context.Context, args ...string) (*process, erro
 		cancel()
 		return nil, err
 	}
-	if err = cmd.Start(); err != nil {
+	release, err := startChild(cmd)
+	if err != nil {
 		cancel()
 		return nil, err
 	}
 	p := &process{pid: cmd.Process.Pid, events: make(chan event), done: make(chan struct{}), cancel: cancel}
 	go func() {
 		defer close(p.done)
+		defer release()
 		defer close(p.events)
 		scanner := bufio.NewScanner(out)
 		scanner.Buffer(nil, 1<<20)

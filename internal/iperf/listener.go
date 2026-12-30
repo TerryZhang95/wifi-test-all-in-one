@@ -21,14 +21,33 @@ const (
 	otherListener
 )
 
-// Only inspect the selected port on this Mac. A separate TCP probe would
+// Only inspect the selected port on this device. A separate TCP probe would
 // consume a one-off iPerf3 server's only connection. Remote peers are checked
 // by iPerf3's actual control handshake, including for UDP measurements.
 func localListener(ctx context.Context, spec Spec) listenerState {
 	return inspectListener(ctx, spec, 0)
 }
 
+var platformListeners func(context.Context, int) ([]LocalServer, []LocalServer, error)
+
 func inspectListener(ctx context.Context, spec Spec, pid int) listenerState {
+	if platformListeners != nil {
+		known, others, err := platformListeners(ctx, pid)
+		if err != nil {
+			return unknownListener
+		}
+		for i, list := range [][]LocalServer{known, others} {
+			for _, s := range list {
+				if s.Port == spec.Port && (s.Address == spec.Address || s.Address == "0.0.0.0") {
+					if i == 0 {
+						return iperfListener
+					}
+					return otherListener
+				}
+			}
+		}
+		return noListener
+	}
 	args := []string{"-iTCP:" + strconv.Itoa(spec.Port)}
 	if pid != 0 {
 		args = append(args, "-p", strconv.Itoa(pid))
@@ -61,9 +80,24 @@ type LocalServer struct {
 	Port    int    `json:"port"`
 }
 
-// LocalServers looks only for iPerf3 TCP control sockets on this Mac. Even
+// LocalServers looks only for iPerf3 TCP control sockets on this device. Even
 // UDP servers have one. No connections are opened and no PIDs are returned.
 func LocalServers(ctx context.Context) ([]LocalServer, error) {
+	if platformListeners != nil {
+		known, _, err := platformListeners(ctx, 0)
+		servers := []LocalServer{}
+		seen := map[LocalServer]bool{}
+		for _, s := range known {
+			if s.Address == "0.0.0.0" {
+				s.Address = "127.0.0.1"
+			}
+			if s.Port >= 1024 && !seen[s] {
+				servers = append(servers, s)
+				seen[s] = true
+			}
+		}
+		return servers, err
+	}
 	data, err := listeningSockets(ctx, "-c", "iperf3", "-iTCP")
 	if err != nil {
 		return nil, err

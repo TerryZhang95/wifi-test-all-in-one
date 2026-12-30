@@ -15,6 +15,16 @@ Measure throughput on your local network and see how it changes with Wi-Fi signa
 
 *This screenshot shows a single-Mac loopback test. Its speeds reflect local transfers that bypass Wi-Fi.*
 
+## Other native platforms
+
+| Target | Available for testing | Remaining verification |
+| --- | --- | --- |
+| [Windows 10/11 x64](docs/windows.md) | Build an unsigned per-user installer with native client, server and browser quick test | [Windows installation and runtime](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/9) |
+| [iPhone and iPad, iOS 16+](docs/ios.md) | Xcode project for a foreground TCP/UDP client | [SDK build, simulator and signed device](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/45) |
+| [Android 9+](docs/android.md) | Gradle project for an arm64 or x86_64 foreground TCP/UDP client | [NDK build, APK and device tests](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/47) |
+
+For a phone test, start an iPerf3 server on a computer on the same LAN. Enter the computer’s IPv4 address and port on the phone. Keep the app in the foreground. The mobile apps use native iPerf3 for traffic and the shared dashboard for controls, history and export. See the [platform plan and acceptance checklist](docs/platform-plan.md).
+
 ## Install the Mac preview
 
 The app requires **Apple Silicon and macOS 12 or later**. [Build the installer from source](#build-from-source) or use a trusted arm64 `.pkg` with its matching SHA-256 checksum. Verify the checksum, quit any running copy of WiFi Test and open the installer. The app and engine are ad hoc signed. The installer has no Developer ID signature or notarization, so macOS may block it.
@@ -32,7 +42,7 @@ For a Wi-Fi measurement, connect the server Mac to the router by Ethernet and th
 
 For automatic discovery, enable **Advertise with Bonjour** before starting the server. On the client, select **Find servers with Bonjour** and click **Use** beside the server.
 
-**Only one Mac?** In **Server**, choose **This Mac only (Loopback)** (`127.0.0.1`) and click **Start server**. Switch to **Client**, click **Use** beside the running server, then **Start test**. Switching roles keeps the server running. Click **Stop server** when done.
+**Only one Mac?** In **Server**, choose **This device only (Loopback)** (`127.0.0.1`) and click **Start server**. Switch to **Client**, click **Use** beside the running server, then **Start test**. Switching roles keeps the server running. Click **Stop server** when done.
 
 ### Read and save results
 

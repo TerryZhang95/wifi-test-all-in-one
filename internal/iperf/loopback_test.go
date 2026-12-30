@@ -177,7 +177,7 @@ func TestLoopbackUDPAndLatency(t *testing.T) {
 	if len(finished) != 2 || finished[1].ID != got.ID || len(got.Results) != 2 || got.LocalAddress != "127.0.0.1" || got.PathChanged {
 		t.Fatal(got)
 	}
-	if runtime.GOOS == "darwin" && (got.IdleMs == nil || got.IdleReplies < 3) {
+	if (runtime.GOOS == "darwin" || runtime.GOOS == "windows") && (got.IdleMs == nil || got.IdleReplies < 3) {
 		t.Fatal("missing idle RTT", got)
 	}
 	for i, dir := range []string{"download", "upload"} {
@@ -185,7 +185,7 @@ func TestLoopbackUDPAndLatency(t *testing.T) {
 		if r.Direction != dir || r.Mbps <= 0 || r.PayloadBytes != 1200 || r.Packets == nil || *r.Packets <= 0 || r.LostPackets == nil || r.LostPercent == nil || r.JitterMs == nil {
 			t.Fatal(r)
 		}
-		if runtime.GOOS == "darwin" && (r.LoadedMs == nil || r.LoadedReplies < 3) {
+		if (runtime.GOOS == "darwin" || runtime.GOOS == "windows") && (r.LoadedMs == nil || r.LoadedReplies < 3) {
 			t.Fatal("missing loaded RTT", r)
 		}
 		count := 0

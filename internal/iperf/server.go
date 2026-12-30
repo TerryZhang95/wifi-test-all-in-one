@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"runtime"
 	"strconv"
 	"syscall"
 	"time"
@@ -19,7 +20,8 @@ func (m *Manager) serve(ctx context.Context, s Spec) string {
 	address := net.JoinHostPort(s.Address, port)
 	listener, err := net.Listen("tcp4", address)
 	if err != nil {
-		if errors.Is(err, syscall.EADDRINUSE) {
+		// Winsock returns WSAEADDRINUSE, distinct from Go's POSIX placeholder.
+		if errors.Is(err, syscall.EADDRINUSE) || (runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(10048))) {
 			if localListener(ctx, s) == iperfListener {
 				return externalServer
 			}
@@ -33,7 +35,7 @@ func (m *Manager) serve(ctx context.Context, s Spec) string {
 		return launchFailed
 	}
 	defer p.stop()
-	// JSON stream mode emits no ready event. On macOS, check the child’s
+	// JSON stream mode emits no ready event. On macOS and Windows, check the child’s
 	// listening socket without opening a connection to the server.
 	startupDeadline := time.Now().Add(5 * time.Second)
 	ready := time.NewTimer(100 * time.Millisecond)

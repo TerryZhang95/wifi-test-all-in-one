@@ -4,10 +4,11 @@ The browser controls both modes. In native mode, iPerf3 generates and measures t
 
 | Mode | Test endpoints | Owner of the run | After closing the tab |
 | --- | --- | --- | --- |
-| Native iPerf3 | iPerf3 client and server | Go host on the Mac | Active tasks continue. Reopen the dashboard to see their status. |
+| Native iPerf3 | iPerf3 client and server | Go desktop host | Active tasks continue. Reopen the dashboard to see their status. |
+| Mobile iPerf3 | Embedded client and a LAN server | Foreground app | Moving to the background cancels the test. |
 | Browser quick test | Browser worker and Go HTTP server | Visiting browser tab | The run ends. The server can accept another test. |
 
-Use a trusted LAN. Anyone who can reach the shared HTTP or iPerf3 port can initiate measurements. The Mac keeps its control API on loopback. See [build and test instructions](../CONTRIBUTING.md) to work on either mode.
+Use a trusted LAN. Anyone who can reach the shared HTTP or iPerf3 port can initiate measurements. Each native host keeps its control API on loopback. See [build and test instructions](../CONTRIBUTING.md) to work on either mode.
 
 ## Entry points
 
@@ -15,8 +16,11 @@ Use a trusted LAN. Anyone who can reach the shared HTTP or iPerf3 port can initi
 
 - A [default Go build](../cli.go) serves only the browser quick test. Its `-addr` flag defaults to `:8080`.
 - The [Apple Silicon app](../packaging/README.md) builds with the `desktop` tag and cgo. The [AppKit window](../window_darwin.m) calls the [Mac host](../desktop_darwin.go) to start one mode at a time. The window opens with both modes stopped. Switching modes requires stopping the current listener.
+- The [Windows launcher](../desktop_windows.go) runs a local control server or an HTTP quick test. The [Windows installer](windows.md) bundles iPerf3 and its runtime. The launcher manages its own child processes and uses Windows APIs to inspect listeners and the network path.
+- The [iOS](ios.md) and [Android](android.md) clients embed the dashboard in a WebView. The [native bridge](../mobile/bridge/main.go) binds a random loopback port. A secret in the URL fragment authenticates the initial request. Network prefix changes invalidate that session. The [embedded engine](../mobile/engine/README.md) serializes libiperf runs inside the app process. Results and saved configurations use private app storage.
 
-## Native iPerf3
+
+## Native iPerf3 on macOS
 
 ```text
 Mac browser ── HTTP on 127.0.0.1 ──► Go dashboard
