@@ -8,7 +8,7 @@ export function resolveLanguage(saved, preferred) {
   return /^zh(-|$)/i.test(preferred || '') ? 'zh-Hans' : 'en'
 }
 
-// The Mac launcher can explicitly choose the UI for a new local tab.
+// The desktop launcher can explicitly choose the UI for a new local tab.
 // Consume the fragment once so a later browser choice survives reloads.
 function launcherLanguage() {
   if (location.hostname !== '127.0.0.1') return
@@ -53,7 +53,7 @@ export function setLanguage(next) {
 
 const paths = new Map([
   ['Local Self-Test', '本机自测'], ['Loopback', '本机回环'], ['Ethernet', '以太网'],
-  ['Tunnel', '网络隧道'], ['Unknown', '未知'], ['This Mac', '本机'],
+  ['Tunnel', '网络隧道'], ['Unknown', '未知'], ['This Mac', '本机'], ['This device', '本机'],
 ])
 export const pathLabel = text => isChinese() ? paths.get(text) ?? text : text
 

@@ -2,11 +2,11 @@
 
 English · [简体中文](README.zh-CN.md)
 
-Measure throughput on your local network and see how it changes with Wi-Fi signal strength. The Mac app includes iPerf3 and opens its controls in your browser. Tests run locally without an account or internet connection.
+Measure throughput on your local network and see how it changes with Wi-Fi signal strength. The Mac and Linux desktop apps include iPerf3 and open their controls in your browser. Tests run locally without an account or internet connection.
 
 | What you want to measure | Mode | What you need |
 | --- | --- | --- |
-| TCP throughput, UDP loss and jitter, or latency under load | [Native iPerf3](#run-a-native-test) | An Apple Silicon Mac and an iPerf3 server on the same LAN |
+| TCP throughput, UDP loss and jitter, or latency under load | [Native iPerf3](#run-a-native-test) | A supported desktop or phone and an iPerf3 server on the same LAN |
 | HTTP download, upload, latency and jitter on a phone or tablet | [Browser quick test](#share-a-browser-quick-test) | A host running WiFi Test and a browser on the visiting device |
 
 > **Use a trusted LAN.** Anyone who can reach a shared test port can run a test without signing in. Keep the ports off the public internet and stop sharing when you finish. A test can transfer several gigabytes.
@@ -19,6 +19,7 @@ Measure throughput on your local network and see how it changes with Wi-Fi signa
 
 | Target | Available for testing | Remaining verification |
 | --- | --- | --- |
+| [Linux x86-64 / ARM64](docs/linux.md) | Portable desktop archive with iPerf3 client, server and browser quick test | Physical Wi-Fi, native x86-64 and additional distributions |
 | [Windows 10/11 x64](docs/windows.md) | Build an unsigned per-user installer with native client, server and browser quick test | [Windows installation and runtime](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/9) |
 | [iPhone and iPad, iOS 16+](docs/ios.md) | Build an arm64 simulator app or a device app with Xcode | [Simulator and signed device tests](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/45) |
 | [Android 9+](docs/android.md) | Build a debug APK for arm64-v8a or x86_64 | [Physical device and x86_64 runtime tests](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/47) |

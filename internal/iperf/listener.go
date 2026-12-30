@@ -28,11 +28,11 @@ func localListener(ctx context.Context, spec Spec) listenerState {
 	return inspectListener(ctx, spec, 0)
 }
 
-var platformListeners func(context.Context, int) ([]LocalServer, []LocalServer, error)
+var platformListeners func(context.Context, int, *Spec) ([]LocalServer, []LocalServer, error)
 
 func inspectListener(ctx context.Context, spec Spec, pid int) listenerState {
 	if platformListeners != nil {
-		known, others, err := platformListeners(ctx, pid)
+		known, others, err := platformListeners(ctx, pid, &spec)
 		if err != nil {
 			return unknownListener
 		}
@@ -84,7 +84,7 @@ type LocalServer struct {
 // UDP servers have one. No connections are opened and no PIDs are returned.
 func LocalServers(ctx context.Context) ([]LocalServer, error) {
 	if platformListeners != nil {
-		known, _, err := platformListeners(ctx, 0)
+		known, _, err := platformListeners(ctx, 0, nil)
 		servers := []LocalServer{}
 		seen := map[LocalServer]bool{}
 		for _, s := range known {

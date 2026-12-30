@@ -49,6 +49,10 @@ func ping(parent context.Context, target, source string, count int) latency {
 }
 
 func parsePing(output, target string, count int) latency {
+	return parsePingReplies(output, target, count, 0)
+}
+
+func parsePingReplies(output, target string, count, first int) latency {
 	seen := make(map[int]bool)
 	var samples []float64
 	for line := range strings.SplitSeq(output, "\n") {
@@ -58,7 +62,7 @@ func parsePing(output, target string, count int) latency {
 		}
 		seq, _, _ := strings.Cut(tail, " ")
 		n, err := strconv.Atoi(seq)
-		if err != nil || n < 0 || n >= count || seen[n] {
+		if err != nil || n < first || n >= first+count || seen[n] {
 			continue
 		}
 		_, tail, ok = strings.Cut(tail, " time=")

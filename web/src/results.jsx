@@ -268,12 +268,13 @@ function Compare({ records }) {
 }
 
 function Record({ record, toggle, checked, compared, compare, limit, disabled, action }) {
-  const { mobile, windows } = usePlatform()
+  const { mobile, windows, linux } = usePlatform()
   const [open, setOpen] = useState(false)
   const { spec, savedAt, note, selfTest, id, fileName } = record
   const { values, complete } = summary(record)
   const phase = record.phase === 'complete' && !complete ? 'error' : record.phase
   const time = localTime(savedAt)
+  const trash = linux ? '回收站' : '废纸篓'
   return <div class="record">
     <div class="record-row" data-checked={checked}>
       <label class="compare-check"><input type="checkbox" aria-label={t('Select ', '选择 ') + fileName} checked={checked}
@@ -299,12 +300,12 @@ function Record({ record, toggle, checked, compared, compare, limit, disabled, a
         <button class="advanced" aria-label={t('Compare ', '对比 ') + fileName} aria-pressed={compared}
           disabled={disabled || (!compared && limit)} onClick={compare}>{compared && '✓ '}{t('Compare', '对比')}</button>
         {!mobile && <button class="advanced" disabled={disabled} onClick={() => action('reveal', id)}>
-          {windows ? t('Show in Explorer', '在资源管理器中显示') : t('Show in Finder', '在访达中显示')}</button>}
+          {linux ? t('Open folder', '打开文件夹') : windows ? t('Show in Explorer', '在资源管理器中显示') : t('Show in Finder', '在访达中显示')}</button>}
         <button class="advanced danger" disabled={disabled} onClick={() => {
           if (confirm(mobile ? t(`Permanently delete ${fileName} saved on ${time}?`, `永久删除 ${time} 保存的 ${fileName} 吗？`) :
             windows ? t(`Move ${fileName} saved on ${time} to the Recycle Bin?`, `将 ${time} 保存的 ${fileName} 移到回收站吗？`) :
             t(`Move ${fileName} saved on ${time} to the Trash? Exported copies will be kept.`,
-            `要将 ${time} 保存的 ${fileName} 移到废纸篓吗？已导出的副本将保留。`))) action('remove', id)
+            `要将 ${time} 保存的 ${fileName} 移到${trash}吗？已导出的副本将保留。`))) action('remove', id)
         }}>{t('Delete', '删除')}</button>
       </div>
     </div>
@@ -325,7 +326,8 @@ function Record({ record, toggle, checked, compared, compare, limit, disabled, a
 const emptySelection = { selected: new Set(), across: false }
 
 export function History({ engine, refresh }) {
-  const { mobile, windows } = usePlatform()
+  const { mobile, windows, linux } = usePlatform()
+  const trash = linux ? '回收站' : '废纸篓'
   const [{ records, next, trail, skipped }, setPage] = useState({ records: [], trail: [] })
   const [chosen, setChosen] = useState([])
   const [{ selected, across }, setSelection] = useState(emptySelection)
@@ -398,7 +400,7 @@ export function History({ engine, refresh }) {
       t(`Permanently delete all ${ids.size} selected files?`, `永久删除选中的全部 ${ids.size} 个文件吗？`) :
       windows ? t(`Move all ${ids.size} selected files to the Recycle Bin?`, `将选中的全部 ${ids.size} 个文件移到回收站吗？`) : t(
       `Move ${ids.size} selected test file${ids.size === 1 ? '' : 's'} ${across ? 'across pages' : 'on this page'} to the Trash? Exported copies will be kept.`,
-      `要将${across ? '跨页' : '本页'}选中的 ${ids.size} 个测试文件移到废纸篓吗？已导出的副本将保留。`))) return
+      `要将${across ? '跨页' : '本页'}选中的 ${ids.size} 个测试文件移到${trash}吗？已导出的副本将保留。`))) return
     run(async () => {
       const { removed, failed } = await removeRecords(engine, ids)
       const keep = new Set([...selected].filter(item => !removed.has(item)))
@@ -442,10 +444,14 @@ export function History({ engine, refresh }) {
     {notice && <p role="status">{mobile || windows ?
       t(`Deleted ${notice.removed} of ${notice.total} files.`, `共 ${notice.total} 个文件，已删除 ${notice.removed} 个。`) :
       t(`Moved ${notice.removed} of ${notice.total} to the Trash.`,
-      `共 ${notice.total} 个文件，已将 ${notice.removed} 个移到废纸篓。`)}</p>}
-    {notice?.failed > 0 && <p role="alert">{t(`${notice.failed} failed. Check file permissions and try again.`,
+      `共 ${notice.total} 个文件，已将 ${notice.removed} 个移到${trash}。`)}</p>}
+    {notice?.failed > 0 && <p role="alert">{linux ?
+      t(`${notice.failed} failed. Check file permissions and whether gio trash is available.`,
+        `${notice.failed} 个文件未能移到回收站。请检查文件权限和 gio trash 是否可用。`) : t(`${notice.failed} failed. Check file permissions and try again.`,
       `${notice.failed} 个文件删除失败。请检查文件权限，然后重试。`)}</p>}
-    {error && <p role="alert">{messageText(error)}</p>}
+    {error && <p role="alert">{messageText(error)}
+      {linux && error === 'Could not access this result. Refresh history or check file permissions.' &&
+        t(' Check that xdg-open and a file manager are available.', '请确认 xdg-open 和文件管理器可用。')}</p>}
     {skipped > 0 && <Warning>{t(`Skipped ${skipped} unreadable files.`, `已跳过 ${skipped} 个无法读取的文件。`)}</Warning>}
     {chosen.length > 1 && <Compare records={chosen} />}
     {!records.length && !error && !notice?.failed && <p class="history-empty" role="status">{busy ? t('Loading…', '正在加载…') :

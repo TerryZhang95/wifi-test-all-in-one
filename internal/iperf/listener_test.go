@@ -30,7 +30,7 @@ func TestParseListeners(t *testing.T) {
 }
 
 func TestLocalListenerChecksDoNotConsumeOneOffServer(t *testing.T) {
-	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" && runtime.GOOS != "linux" {
 		t.Skip("host lacks socket inspection")
 	}
 	path := loopback(t)

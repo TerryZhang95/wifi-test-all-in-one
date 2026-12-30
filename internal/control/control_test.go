@@ -43,8 +43,7 @@ func TestPrivateAPI(t *testing.T) {
 	files := fstest.MapFS{"index.html": {Data: []byte("native page")}, "assets/ui.js": {Data: []byte("app")}}
 	m := iperf.New(filepath.Join(t.TempDir(), "missing-iperf3"))
 	defer m.Close()
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("APPDATA", t.TempDir())
+	isolateHistory(t)
 	srv, cleanup := New(host, files, m, "3.test")
 	defer cleanup()
 	h := srv.Handler
@@ -217,8 +216,7 @@ func TestDualRoleDashboard(t *testing.T) {
 	if path == "" {
 		t.Skip("set IPERF3 to the bundled binary")
 	}
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("APPDATA", t.TempDir())
+	isolateHistory(t)
 	const host = "127.0.0.1:17865"
 	const origin = "http://" + host
 	srv, cleanup := New(host, fstest.MapFS{}, iperf.New(path), "3.test")
@@ -341,8 +339,7 @@ func TestIndependentServerStop(t *testing.T) {
 	if path == "" {
 		t.Skip("set IPERF3 to the bundled binary")
 	}
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("APPDATA", t.TempDir())
+	isolateHistory(t)
 	freeEndpoint := func() iperf.Spec {
 		ln, err := net.Listen("tcp4", "127.0.0.1:0")
 		if err != nil {
