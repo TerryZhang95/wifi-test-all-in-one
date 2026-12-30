@@ -176,7 +176,7 @@ function ManagedServer({ listener, choose, stop, protection, disabled }) {
   const { address, port } = listener.current.spec
   const endpoint = address + ':' + port
   const open = !listener.offline && !listener.pending && listener.current.phase !== 'starting'
-  return <section class="managed-server" aria-label={t('Server on this Mac', '本机服务端')}>
+  return <section class="managed-server" aria-label={t('Server on this Mac', '本机')}>
     <div>
       <b role="status" class={open ? 'open' : ''}>
         {listener.offline ? t('Server disconnected', '服务端连接已断开') :
@@ -344,6 +344,7 @@ export function Native({ engine }) {
     test.adapter.current.start({ role: 'client', address, port: Number(port), ...settings, note: note.trim() })
   }
 
+  const destination = address ? <code>{address}:{port}</code> : t('Server', '')
   return <div class="native">
     <AppHeader><span class="engine-version">iPerf3{info?.engineVersion && ' ' + info.engineVersion}</span></AppHeader>
     {!current ? <article class="loading" role="status">{error ? messageText(error) : t('Connecting to WiFi Test…', '正在连接 WiFi Test…')}</article> :
@@ -414,8 +415,10 @@ export function Native({ engine }) {
                 value={note} onInput={e => { change(); setNote(e.target.value) }} /></label>
               <div class="route">
                 <b>{path ? pathLabel(path) : t('This Mac', '本机')}</b>
-                <span aria-hidden="true">→</span>
-                {address ? <code>{address}:{port}</code> : t('Server', '服务端')}
+                {destination && <>
+                  <span aria-hidden="true">→</span>
+                  {destination}
+                </>}
               </div>
             </>}
             {task.discoveryError && <p role="alert">{messageText(task.discoveryError)}</p>}

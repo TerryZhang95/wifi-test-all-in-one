@@ -55,12 +55,12 @@ export function Discovery({ engine, choose }) {
       setPeers([])
       setError('')
       setEnabled(e.target.checked)
-    }} />{t('Find servers with Bonjour', '通过 Bonjour 查找服务端')}</label>
+    }} />{t('Find servers with Bonjour', '查找服务器')}</label>
     {enabled && <>
       {error ? <p role="alert">{messageText(error)} {t('Check Local Network access or enter the address above.',
-        '请检查本地网络访问权限，或在上方手动输入地址。')}</p> :
-        peers.length ? <div class="local-servers" role="group" aria-label={t('Nearby servers', '附近的服务端')}>
-          <p role="status">{t('Nearby servers', '附近的服务端')} · {peers.length}</p>
+        '也可在上方手动输入地址。')}</p> :
+        peers.length ? <div class="local-servers" role="group" aria-label={t('Nearby servers', '附近的服务器')}>
+          <p role="status">{t('Nearby servers', '附近的服务器')} · {peers.length}</p>
           {peers.map(({ name, address, port }) => <div key={address + ':' + port}>
             <div class="peer-name"><b>{name}</b><code>{address}:{port}</code></div>
             <button type="button" aria-label={t('Use ', '使用 ') + address + ':' + port} onClick={() => {
@@ -70,7 +70,7 @@ export function Discovery({ engine, choose }) {
             }}>{t('Use', '使用')}</button>
           </div>)}
         </div> : <p role="status">{t('Searching… Check that the other Mac is sharing, or enter its address above.',
-          '正在搜索… 请确认另一台 Mac 已通过 Bonjour 发布服务，或在上方手动输入地址。')}</p>}
+          '正在查找服务器… 也可在上方手动输入地址。')}</p>}
     </>}
   </div>
 }
