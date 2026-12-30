@@ -19,6 +19,9 @@ configure=()
 case "$target" in
     macos) export CC=clang ;;
     ios|ios-simulator)
+        # The iOS 27 SDK ships an endian.h without be64toh/htobe64.
+        # Let iPerf3 use sys/endian.h or its Apple byte-order fallback.
+        export ac_cv_header_endian_h=no
         sdk=iphoneos
         triple="arm64-apple-ios${IOS_MIN_VERSION:-16.0}"
         if [[ $target == ios-simulator ]]; then

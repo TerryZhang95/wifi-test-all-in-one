@@ -21,4 +21,5 @@ fi
 xcodebuild -project mobile/ios/WiFiTest.xcodeproj -target WiFiTest -configuration Debug \
     -sdk "$sdk" -arch arm64 "CONFIGURATION_BUILD_DIR=$out" "OBJROOT=$out/obj" \
     "MARKETING_VERSION=$version" "CURRENT_PROJECT_VERSION=$code" "${sign[@]}" build
+python3 mobile/ios/verify.py "$sdk" "$out/WiFiTest.app" "$version" "$code"
 echo "$out/WiFiTest.app"

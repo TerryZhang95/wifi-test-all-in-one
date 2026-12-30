@@ -15,7 +15,7 @@ xcrun simctl install booted bin/mobile/ios/iphonesimulator/WiFiTest.app
 xcrun simctl launch booted com.github.terryzhang95.wifitest
 ```
 
-The build fetches and verifies the pinned engine, builds the dashboard, compiles the two static libraries, generates an opaque icon from the shared artwork and bundles licenses. Rerun the script after changes to Go, iPerf3 or the dashboard. The simulator build and the device build use different libraries even on the same CPU.
+The build fetches and verifies the pinned engine, builds the dashboard, compiles the two static libraries, generates an opaque icon from the shared artwork and bundles licenses. The script checks the finished app for the expected arm64 platform, deployment target, version, bridge and iPerf3 symbols, localizations and licenses. Rerun the script after changes to Go, iPerf3 or the dashboard. The simulator build and the device build use different libraries even on the same CPU.
 
 For a device, run `mobile/ios/build.sh ios` to produce an unsigned compile check in `bin/mobile/ios/iphoneos/`. Open `mobile/ios/WiFiTest.xcodeproj`, select the WiFiTest target, choose your development team and a bundle ID available to it, then run on a connected device. If the default ID is already provisioned for your team, `DEVELOPMENT_TEAM=YOUR_TEAM_ID mobile/ios/build.sh ios` requests signing with that team. Keep signing changes local. An unsigned build cannot be installed on an iPhone. This process does not submit anything to the App Store.
 

@@ -16,6 +16,8 @@ final class DashboardController: UIViewController, WKNavigationDelegate, WKUIDel
     private var generation = 0
     private var page: WKWebView?
     private var policy: DashboardPolicy?
+    private var confirmation: UIAlertController?
+    private var reply: (@MainActor (Bool) -> Void)?
     private var temporaryFolder: URL?
     private var backgroundTask = UIBackgroundTaskIdentifier.invalid
 
@@ -73,7 +75,12 @@ final class DashboardController: UIViewController, WKNavigationDelegate, WKUIDel
         loadViewIfNeeded()
         monitor?.cancel()
         let network = NWPathMonitor()
-        network.pathUpdateHandler = { [weak self] _ in self?.connect() }
+        network.pathUpdateHandler = { [weak self, weak network] _ in
+            Task { @MainActor in
+                guard let network, self?.monitor === network else { return }
+                self?.connect()
+            }
+        }
         network.start(queue: .main)
         monitor = network
         connect()
@@ -83,13 +90,16 @@ final class DashboardController: UIViewController, WKNavigationDelegate, WKUIDel
         generation += 1
         monitor?.cancel()
         monitor = nil
+        cancelConfirmation()
         endCleanup()
         backgroundTask = UIApplication.shared.beginBackgroundTask { [weak self] in self?.endCleanup() }
         let task = backgroundTask
-        Self.host.async {
+        // The scene can disconnect before cancellation finishes. Keep the task
+        // owner alive until UIKit gets its matching endBackgroundTask call.
+        Self.host.async { [self] in
             WiFiCancel()
-            DispatchQueue.main.async { [weak self] in
-                if self?.backgroundTask == task { self?.endCleanup() }
+            DispatchQueue.main.async { [self] in
+                if backgroundTask == task { endCleanup() }
             }
         }
     }
@@ -114,7 +124,7 @@ final class DashboardController: UIViewController, WKNavigationDelegate, WKUIDel
         guard monitor != nil else { return }
         generation += 1
         let request = generation
-        Self.host.async {
+        Self.host.async { [weak self] in
             let result = Self.start()
             DispatchQueue.main.async { [weak self] in
                 guard let self, request == self.generation else { return }
@@ -133,6 +143,9 @@ final class DashboardController: UIViewController, WKNavigationDelegate, WKUIDel
     }
 
     private func removePage() {
+        cancelConfirmation()
+        page?.navigationDelegate = nil
+        page?.uiDelegate = nil
         page?.stopLoading()
         page?.configuration.userContentController.removeScriptMessageHandler(forName: "wifiExport")
         page?.removeFromSuperview()
@@ -161,7 +174,7 @@ final class DashboardController: UIViewController, WKNavigationDelegate, WKUIDel
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+                 decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         let allowed = webView === page && action.targetFrame?.isMainFrame == true &&
             policy?.allows(action.request.url) == true
         decisionHandler(allowed ? .allow : .cancel)
@@ -187,20 +200,41 @@ final class DashboardController: UIViewController, WKNavigationDelegate, WKUIDel
     }
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
-                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
-        guard trusted(frame) else { completionHandler(false); return }
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (Bool) -> Void) {
+        guard trusted(frame), confirmation == nil else { completionHandler(false); return }
         let alert = UIAlertController(title: "WiFi Test", message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in completionHandler(false) })
+        confirmation = alert
+        reply = completionHandler
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { [weak self, weak alert] _ in
+            self?.finishConfirmation(alert, accepted: false)
+        })
         // The next JavaScript instruction may present the Files picker.
         // Finish the alert transition before resuming the page.
-        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default) { [weak alert] _ in
-            guard let alert, alert.presentingViewController != nil else {
-                completionHandler(true)
-                return
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default) { [weak self, weak alert] _ in
+            guard let alert else { return }
+            if alert.presentingViewController == nil {
+                self?.finishConfirmation(alert, accepted: true)
+            } else {
+                alert.dismiss(animated: true) { self?.finishConfirmation(alert, accepted: true) }
             }
-            alert.dismiss(animated: true) { completionHandler(true) }
         })
         present(alert, animated: true)
+    }
+
+    // WebKit must receive exactly one answer, even when a session is replaced
+    // while the alert is open or its dismissal is still animating.
+    private func finishConfirmation(_ alert: UIAlertController?, accepted: Bool) {
+        guard let alert, alert === confirmation else { return }
+        let complete = reply
+        confirmation = nil
+        reply = nil
+        complete?(accepted)
+    }
+
+    private func cancelConfirmation() {
+        guard let alert = confirmation else { return }
+        alert.dismiss(animated: false)
+        finishConfirmation(alert, accepted: false)
     }
 
     fileprivate func exportFile(_ message: WKScriptMessage) {
