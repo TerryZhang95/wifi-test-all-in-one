@@ -26,8 +26,6 @@ PORTS = {
     "xhr": 18202,
     "fetch": 18202,
     "lsDefault": 18203,
-    "classicPHP": 18203,
-    "classicGo": 18205,
     "ls1": 18203,
     "ls3": 18203,
 }
@@ -61,9 +59,6 @@ def sample(pid, port, server):
 def browser(mode, directory, server):
     port = PORTS[mode]
     url = f"http://127.0.0.1:{port}/"
-    parity = mode in ("classicPHP", "classicGo")
-    if parity:
-        url += "index-classic.html"
     default = mode in ("wifi", "mac")
     with (
         tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile,
@@ -100,31 +95,21 @@ def browser(mode, directory, server):
                 sp.check_output(["node", HERE / "eval.mjs", ws], input=code, timeout=6, text=True)
             )
 
-        if parity or mode == "lsDefault":
+        if mode == "lsDefault":
             cmd = """(()=>{const b=document.getElementById('startStopBtn')
                 if(!b || !location.pathname.endsWith('/index-classic.html'))return false
-                if(PARITY){
-                  if(SPEEDTEST_SERVERS.length || s._settings.telemetry_level!=='off' ||
-                     s._settings.getIp_ispInfo!==false)return false
-                  s.setParameter("overheadCompensationFactor",1)
-                }
                 setTimeout(()=>{
-                  const t=performance.now(), phases={}
+                  const t=performance.now()
                   b.click()
-                  const update=s.onupdate
-                  if(PARITY)s.onupdate=function(d){
-                    update.call(s,d)
-                    phases[d.testState]??=performance.now()-t
-                  }
                   const done=s.onend
                   s.onend=function(aborted){
                     done.call(s,aborted)
                     window.__result={upload:Number(I('ulText').textContent),
                       download:Number(I('dlText').textContent),wallMs:performance.now()-t,
-                      settings:s._settings,phases,aborted,ulStatus:uiData.ulStatus,dlStatus:uiData.dlStatus}
+                      settings:s._settings,aborted,ulStatus:uiData.ulStatus,dlStatus:uiData.dlStatus}
                   }
                 },800)
-                return true})()""".replace("PARITY", json.dumps(parity))
+                return true})()"""
         elif default:
             cmd = """(()=>{const b=document.querySelector('article button')
                 if(b?.innerText.trim()!=='Start')return false
@@ -151,7 +136,7 @@ def browser(mode, directory, server):
         if not evaluate(cmd):
             raise RuntimeError("page did not initialize")
         start = time.monotonic()
-        wait = 21 if parity else (24 if default else (29 if mode == "lsDefault" else 13))
+        wait = 24 if default else (29 if mode == "lsDefault" else 13)
         with (directory / "resources.jsonl").open("w") as log:
             for i in range(1, wait + 1):
                 time.sleep(max(0, start + i - time.monotonic()))
@@ -166,15 +151,12 @@ def browser(mode, directory, server):
                 )
         else:
             result = evaluate("window.__result")
-            if not result and (parity or mode == "lsDefault"):
+            if not result and mode == "lsDefault":
                 time.sleep(12)
                 result = evaluate("window.__result")
         if not result or result.get("error") or result.get("aborted") or not result.get("upload"):
             (directory / "failed.json").write_text(json.dumps(result))
             raise RuntimeError(str(result)[:600])
-        if parity and (not float(result["ulStatus"]) or not float(result["dlStatus"])
-                       or result["settings"]["overheadCompensationFactor"] != 1):
-            raise RuntimeError(result)
         return result
 
 
@@ -183,10 +165,8 @@ def stats(name, directory):
     key = (
         "IPERF_CONTAINER"
         if name.startswith("docker")
-        else ("LS_CONTAINER" if name.startswith("ls") or name == "classicPHP" else "GO_CONTAINER")
+        else ("LS_CONTAINER" if name.startswith("ls") else "GO_CONTAINER")
     )
-    if name == "classicGo":
-        key = "CLASSIC_CONTAINER"
     if name == "mac" or name.startswith("native") or not os.getenv(key):
         yield
         return

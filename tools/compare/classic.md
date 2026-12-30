@@ -1,8 +1,10 @@
-# Does the Classic upload strategy close the gap?
+# Classic upload comparison (archived)
+
+The Classic Go adapter and its runner were retired after this experiment. The links to the method and code below point to the original revision.
 
 On this Mac, switching to the Classic client and adapting the Go endpoints **did not improve the typical upload result**. WiFi Test's existing page measured 2.90% below Classic on PHP in the median paired comparison. Running Classic itself on Go measured 5.71% below PHP. One slow Go trial affected the magnitude of the gap. Even when that round is set aside for a sensitivity check, both comparisons are about 3% below PHP.
 
-[All trial results](classic.csv) · [Reproduction and field definitions](classic-run.md) · [Earlier tests](parallel.md)
+[All trial results](classic.csv) · [Original method and field definitions](https://github.com/TerryZhang95/wifi-test-all-in-one/blob/d327100622095112fd7234e965c3d7a9e0b5f368/tools/compare/classic-run.md) · [Earlier tests](parallel.md)
 
 ## Six rounds on the Docker bridge
 
@@ -59,10 +61,10 @@ Two arms executed the same Classic page, JavaScript controller and [upstream Wor
 | Duration | 10 s per direction | 15 s target with automatic shortening and 200 ms updates |
 | Upload accounting | Validate each Go response and include the final wait | Count browser progress and abort remaining requests at cutoff |
 
-Classic on PHP used the pinned [Apache/PHP image](compose.yaml). Classic on Go used the [adapter](classicgo/README.md) around the production upload handler, with the body limit raised for this benchmark, compatible request headers and empty success responses. It also used a separate download handler matching Classic's finite responses. Neither the adapter nor the Classic files ship in the application. The production upload limit remains 8 MiB.
+Classic on PHP used the pinned [Apache/PHP image](compose.yaml). Classic on Go used the [adapter](https://github.com/TerryZhang95/wifi-test-all-in-one/blob/d327100622095112fd7234e965c3d7a9e0b5f368/tools/compare/classicgo/README.md) around the production upload handler, with the body limit raised for this benchmark, compatible request headers and empty success responses. It also used a separate download handler matching Classic's finite responses. Neither the adapter nor the Classic files ship in the application. The production upload limit remains 8 MiB.
 
 ## Scope
 
 The host was an Apple M5 Pro on AC running macOS 26.6.2 and Chrome 159.0.8154.113. Docker Engine 29.9.3 used arm64 images, 15 virtual CPUs and 7.75 GiB RAM. All clients ran on macOS and contacted loopback ports forwarded to the same Docker bridge. No wireless hop was involved. Browser trials used a fresh profile each time and ran sequentially. The debugger disconnected before each start. A paired difference is the median of six within-round percentages, computed as 100 × (candidate / reference − 1). This can differ from dividing the two column medians.
 
-The [product build](https://github.com/TerryZhang95/wifi-test-all-in-one/tree/a89d8318348e2729bd753a91d6ff881f97ba8dbe) had binary SHA-256 `3379a8cb87878ff663544805a2cd23d035fe57992d028ccdabd1805db0fbaadc`. The [Go comparison build](https://github.com/TerryZhang95/wifi-test-all-in-one/tree/a8b948d91bc306e88476df6c5a0a3298964279f9/tools/compare/classicgo) had SHA-256 `da8dfeea74444e2e7b092bd7d54e83b0c400f4cb7abd6c56cee5b58c0c55baf7`. The [runner](classic.py) records the three browser asset hashes.
+The [product build](https://github.com/TerryZhang95/wifi-test-all-in-one/tree/a89d8318348e2729bd753a91d6ff881f97ba8dbe) had binary SHA-256 `3379a8cb87878ff663544805a2cd23d035fe57992d028ccdabd1805db0fbaadc`. The [Go comparison build](https://github.com/TerryZhang95/wifi-test-all-in-one/tree/a8b948d91bc306e88476df6c5a0a3298964279f9/tools/compare/classicgo) had SHA-256 `da8dfeea74444e2e7b092bd7d54e83b0c400f4cb7abd6c56cee5b58c0c55baf7`. The [runner](https://github.com/TerryZhang95/wifi-test-all-in-one/blob/d327100622095112fd7234e965c3d7a9e0b5f368/tools/compare/classic.py) recorded the three browser asset hashes.
