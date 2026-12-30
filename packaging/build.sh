@@ -1,8 +1,12 @@
 #!/bin/bash
-# Build both desktop installers on macOS. No installation or upload is performed.
+# Build one Apple Silicon preview. No installation or upload is performed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-for tool in git node npm go lipo codesign pkgbuild productbuild makensis; do
+if [[ $(uname -sm) != "Darwin arm64" ]]; then
+  echo "Run this build on an Apple Silicon Mac in a native terminal." >&2
+  exit 1
+fi
+for tool in git node npm go clang make curl shasum tar plutil lipo otool codesign pkgbuild productbuild pkgutil xmllint; do
   command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
 done
 npm ci --prefix web --no-audit --no-fund
@@ -12,18 +16,37 @@ revision=$(git rev-parse HEAD)
 work=$(mktemp -d)
 trap 'find "$work" -depth -delete' EXIT
 app="$work/WiFi Test.app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 prefix="WiFi-Test-$version"
-mac="$prefix-macOS-universal.pkg"
-win="$prefix-Windows-x64-Setup.exe"
+mac="$prefix-macOS-arm64.pkg"
 
 export MACOSX_DEPLOYMENT_TARGET=12.0
 export CGO_CFLAGS="-O2 -g -mmacosx-version-min=12.0"
 export CGO_LDFLAGS="-mmacosx-version-min=12.0"
-for arch in arm64 amd64; do
-  CGO_ENABLED=1 GOOS=darwin GOARCH=$arch go build -tags desktop -trimpath -ldflags="-s -w" -o "$work/$arch" .
-done
-lipo -create "$work/arm64" "$work/amd64" -output "$app/Contents/MacOS/WiFiTest"
+CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -tags desktop -trimpath -ldflags="-s -w" \
+  -o "$app/Contents/MacOS/WiFiTest" .
+
+# Use ESnet's release tarball. Verify it before extracting or running configure.
+pin() { plutil -extract "$1" raw -o - packaging/iperf3.json; }
+engine_version=$(pin version)
+source_url=$(pin source)
+source_sha=$(pin sourceSha256)
+engine="$app/Contents/MacOS/iperf3"
+(
+  cd "$work"
+  export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+  curl --proto '=https' --fail --silent --show-error --location --retry 2 "$source_url" -o iperf.tar.gz
+  echo "$source_sha  iperf.tar.gz" | shasum -a 256 -c -
+  tar -xzf iperf.tar.gz
+  cd "iperf-$engine_version"
+  ./configure --disable-shared --enable-static --without-openssl CFLAGS="-O2 -arch arm64"
+  make -j4 -C src iperf3
+  install -m 755 src/iperf3 "$engine"
+  install -m 644 LICENSE "$app/Contents/Resources/iperf3-LICENSE.txt"
+)
+codesign --force --sign - "$engine"
+"$engine" --version | grep -F "iperf $engine_version ("
+
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
@@ -34,23 +57,29 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleVersion</key><string>$version</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
 <key>WiFiTestCommit</key><string>$revision</string>
-<key>LSMinimumSystemVersion</key><string>12.0</string>
+<key>WiFiTestIperfVersion</key><string>$engine_version</string>
+<key>LSMinimumSystemVersion</key><string>$MACOSX_DEPLOYMENT_TARGET</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSLocalNetworkUsageDescription</key><string>Serve local speed tests to devices on your network.</string>
+<key>NSLocalNetworkUsageDescription</key><string>Connect to other devices on your local network to measure transfer speeds.</string>
 </dict></plist>
 PLIST
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --sign - "$app"
-codesign --verify --strict --all-architectures "$app"
+
+# Without an explicit requirement, productbuild also advertises Intel support.
+cat > "$work/requirements.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>arch</key><array><string>arm64</string></array>
+<key>os</key><array><string>$MACOSX_DEPLOYMENT_TARGET</string></array>
+</dict></plist>
+PLIST
 pkgbuild --component "$app" --install-location /Applications \
   --identifier com.github.terryzhang95.wifitest.pkg --version "$version" "$work/server.pkg"
-productbuild --package "$work/server.pkg" "$work/$mac"
+productbuild --product "$work/requirements.plist" --package "$work/server.pkg" "$work/$mac"
 
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags desktop -trimpath \
-  -ldflags="-s -w -H=windowsgui" -o "$work/WiFiTest.exe" .
-makensis -V2 "-DVersion=$version" "-DRevision=$revision" "-DInput=$work/WiFiTest.exe" "-DOutput=$work/$win" packaging/windows.nsi
-# Refuse to publish mismatched architectures if the checkout moved mid-build.
-output=$(node tools/version.mjs --record "$revision" "$work/$mac" "$work/$win")
+# Inspect the expanded installer and recheck source identity before recording it.
+output=$(node tools/version.mjs --record "$revision" "$work/$mac")
 cd "$output"
 shasum -a 256 -c "$prefix-SHA256SUMS.txt"
-echo "Installers and build.json: $output"
+echo "Installer and build.json: $output"
