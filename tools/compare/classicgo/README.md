@@ -2,7 +2,7 @@
 
 Use this adapter only for an isolated loopback comparison. It serves three supplied files from the same origin and implements the classic client's four PHP-style endpoint paths in Go. Keep the client files identical on both sides of a comparison and verify that telemetry and external ISP lookups are disabled.
 
-From the repository root, use Go 1.25 or later, Bash and Python 3. Supply an absolute output path. The build script temporarily overlays the production upload limit from 8 MiB to 20 MiB so the classic desktop client can send its default body. A normal Go build retains the production limit.
+From the repository root, use Go 1.26.12 or later, Bash and Python 3. Supply an absolute output path. The build script temporarily overlays the production upload limit from 8 MiB to 20 MiB so the classic desktop client can send its default body. A normal Go build retains the production limit.
 
 ```sh
 go test -race ./tools/compare/classicgo

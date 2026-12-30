@@ -53,7 +53,7 @@ export function recordInstallers(output, build, files, inspect = inspectMacPacka
   const native = names.length === 1 && names[0] === arm
   const legacy = names.length === 2 && names[0] === universal && names[1] === windows
   if (!native && !legacy) throw new Error('Expected installer names and version for this build.')
-  const metadata = native ? { iperf3: inspect(files[0], build) } : {}
+  const metadata = native ? inspect(files[0], build) : {}
   const dir = resolve(output, build.revision)
   mkdirSync(dir, { recursive: true })
   const sha256 = {}

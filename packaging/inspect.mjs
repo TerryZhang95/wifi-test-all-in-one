@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { licenseFiles } from './licenses.mjs'
 
 const run = (tool, ...args) => execFileSync(tool, args, {
   encoding: 'utf8', env: { ...process.env, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' },
@@ -43,7 +44,13 @@ export function inspectMacPackage(file, build) {
         if (!/^\s+\/(usr\/lib|System\/Library)\//.test(line)) throw new Error('External library: ' + line)
       }
     }
-    return { ...pin, sha256: sha256(engine) }
+    const goVersion = JSON.parse(execFileSync('go', ['version', '-m', '-json', launcher])).GoVersion
+    const toolchain = JSON.parse(execFileSync('go', ['env', '-json', 'GOVERSION', 'GOROOT']))
+    expect('Go toolchain', goVersion, toolchain.GOVERSION)
+    for (const [name, source] of Object.entries(licenseFiles(toolchain.GOROOT))) {
+      expect(name, sha256(join(contents, 'Resources', name)), sha256(source))
+    }
+    return { goVersion, iperf3: { ...pin, sha256: sha256(engine) } }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

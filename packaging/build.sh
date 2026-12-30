@@ -9,6 +9,8 @@ fi
 for tool in git node npm go clang make curl shasum tar plutil lipo otool codesign pkgbuild productbuild pkgutil xmllint; do
   command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
 done
+# Let Go enforce the minimum version in go.mod before fetching build inputs.
+go list -m >/dev/null
 npm ci --prefix web --no-audit --no-fund
 npm run build --prefix web
 version=$(node tools/version.mjs --check)
@@ -17,6 +19,7 @@ work=$(mktemp -d)
 trap 'find "$work" -depth -delete' EXIT
 app="$work/WiFi Test.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+node packaging/licenses.mjs "$app/Contents/Resources"
 prefix="WiFi-Test-$version"
 mac="$prefix-macOS-arm64.pkg"
 

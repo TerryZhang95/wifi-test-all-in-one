@@ -2,6 +2,8 @@
 
 Measure TCP throughput between two Macs with native iPerf3, or let visitors open a browser-only HTTP test. The Apple Silicon app includes iPerf3 and serves its own web interface. No internet connection, extra command-line tools or account are needed to run a test.
 
+> **Use only on a trusted local network.** Anyone who can reach the iPerf3 server or browser quick test can start a test without signing in. Keep these ports off the public internet and stop sharing when you finish.
+
 ## Install the Mac preview
 
 Use the arm64 `.pkg` on an Apple Silicon Mac with macOS 12 or later. Check the supplied SHA-256 manifest before opening the installer. This private preview has an ad hoc signed app and engine. The installer has no Developer ID signature or notarization, so macOS may block it. Quit WiFi Test before upgrading. To remove the app, quit it and move **WiFi Test** from Applications to Trash.
@@ -10,7 +12,7 @@ Open **WiFi Test** from Applications. It opens a dashboard on this Mac only. The
 
 ## Run a native test
 
-1. Connect one Mac to your access point with Ethernet. Choose **Allow connections** in the dashboard. Select the Ethernet IPv4 address, verify the port (default 5201) and press **Start server**. Copy the address and port. Use a trusted LAN because the standard iPerf3 server accepts unauthenticated tests from other devices that can reach it.
+1. Connect one Mac to your access point with Ethernet. Choose **Allow connections** in the dashboard. Select the Ethernet IPv4 address, verify the port (default 5201) and press **Start server**. Copy the address and port.
 2. On the Mac you want to measure, connect to Wi-Fi and disconnect any competing wired route. Choose **Test this Mac**, paste the server address and add an optional location note. The address must be an IPv4 address on a directly connected network. A local address runs a self-test that bypasses Wi-Fi.
 3. Choose **Start test**. The default is a one-second warm-up and ten measured seconds per direction, download first. Tests can transfer several gigabytes. The client starts both directions. You can also use a standard iPerf3 peer in either role.
 4. Open **Recent tests** to inspect each completed run and export JSON. Up to 20 tests are kept in this browser tab. Exported data includes the address and any location note. The browser remembers the last successful target. Use **Test again** to repeat the settings.
@@ -41,7 +43,7 @@ This replaces any previous copy at the same destination. To start it again, run 
 
 ### Build from source
 
-Use Git, Go 1.25 or later, Node.js 22.12+ on a supported LTS line, and npm. For a fresh clone, use GitHub CLI (`gh`) signed in to an account with repository access. Run `gh auth login` if needed.
+Use Git, Go 1.26.12 or later, Node.js 22.12+ on a supported LTS line, and npm. For a fresh clone, use GitHub CLI (`gh`) signed in to an account with repository access. Run `gh auth login` if needed.
 
 Clone the repository and enter the project directory. Skip this step if you already have the current version of `main`.
 
@@ -102,3 +104,7 @@ go test -race ./...
 ```
 
 See the [development plan](docs/development-plan.md) for measurement definitions and the [HTTP contract](docs/api.md) for implementation details.
+
+## License
+
+WiFi Test is available under the [MIT License](LICENSE). Bundled components retain their [own licenses](packaging/README.md#engine-and-licenses).

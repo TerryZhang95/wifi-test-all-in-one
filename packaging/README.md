@@ -8,11 +8,11 @@ The script builds the web assets, the Go AppKit launcher with the `desktop` tag 
 
 [ESnet iPerf3 3.22.2](https://github.com/esnet/iperf/releases/tag/3.22.2) ships unpatched. [The source pin](iperf3.json) records the [official release archive](https://downloads.es.net/pub/iperf/iperf-3.22.2.tar.gz), its published SHA-256 and the digest of the archive's full LICENSE. When changing the pin, verify the digest against the upstream release asset and review the license again. GitHub's automatically generated source snapshots have different hashes.
 
-The build checks the archive before extraction and links libiperf statically into `Contents/MacOS/iperf3`. OpenSSL and iPerf3 authentication are disabled. Use only a trusted local network. The app includes the upstream notices at `Contents/Resources/iperf3-LICENSE.txt`. The engine is ad hoc signed first, followed by the app. The installer has no Developer ID signature or notarization. macOS may block this private preview.
+The build checks the archive before extraction and links libiperf statically into `Contents/MacOS/iperf3`. OpenSSL and iPerf3 authentication are disabled. Use only a trusted local network. The app includes `WiFi-Test-LICENSE.txt`, `Go-LICENSE.txt`, `Preact-LICENSE.txt` and `iperf3-LICENSE.txt` in `Contents/Resources`. The engine is ad hoc signed first, followed by the app. The installer has no Developer ID signature or notarization. macOS may block this private preview.
 
 ## Check a package without installing
 
-The build expands the package and checks its architecture, signatures, library paths, license, version and source revision before recording it. Each commit has its own `bin/installers/<full Git revision>/` directory. It contains `WiFi-Test-<version>-macOS-arm64.pkg`, `WiFi-Test-<version>-SHA256SUMS.txt` and `build.json`. Keep these files together.
+The build expands the package and checks its architecture, signatures, library paths, license files, version and source revision. It reads the Go version from the packaged launcher, checks it against the selected compiler and records it as `goVersion` in `build.json`. Each commit has its own `bin/installers/<full Git revision>/` directory. It contains `WiFi-Test-<version>-macOS-arm64.pkg`, `WiFi-Test-<version>-SHA256SUMS.txt` and `build.json`. Keep these files together.
 
 Run the following checks from the project root after building. The last digest should match `iperf3.sha256` in `build.json`.
 
@@ -27,6 +27,7 @@ app="$work/expanded/server.pkg/Payload/WiFi Test.app"
 engine="$app/Contents/MacOS/iperf3"
 codesign --verify --strict "$engine"
 codesign --verify --deep --strict "$app"
+go version -m "$app/Contents/MacOS/WiFiTest"
 otool -L "$engine"
 shasum -a 256 "$engine"
 ```

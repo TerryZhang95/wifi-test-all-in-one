@@ -6,7 +6,7 @@ These tools measure a local software path on an Apple Silicon Mac. Keep the clie
 
 Use an isolated development checkout containing the [environment](https://github.com/TerryZhang95/wifi-test-all-in-one/tree/d8aef640757d6dd0020a521f22c6d7ebf05be906/tools/compare), the [browser worker driver](https://github.com/TerryZhang95/wifi-test-all-in-one/tree/5557991ce2e2d5de7e47f12de6bb84ae7129b701/tools/compare), and this runner. The application source must include the Advanced controls and the [8 MiB Auto implementation](https://github.com/TerryZhang95/wifi-test-all-in-one/tree/fa609c970186b682a8677094c3bffdaeb922be87/web/src). Record the actual commits used. The example below assumes these changes have been integrated. Run from the checkout root.
 
-Use Chrome, Node.js 24 or later with built-in WebSocket, Python 3.11 or later, Go 1.25 or later, iPerf3 and Docker Desktop with Compose. Verify that the computer uses AC power and keep other network loads idle. Use clean profiles, a stable Docker CPU and memory allocation and the pinned native arm64 images. Reserve IPv4 loopback ports 18200–18204. Never run trials concurrently.
+Use Chrome, Node.js 24 or later with built-in WebSocket, Python 3.11 or later, Go 1.26.12 or later, iPerf3 and Docker Desktop with Compose. Verify that the computer uses AC power and keep other network loads idle. Use clean profiles, a stable Docker CPU and memory allocation and the pinned native arm64 images. Reserve IPv4 loopback ports 18200–18204. Never run trials concurrently.
 
 ```sh
 npm ci --prefix web
