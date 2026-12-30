@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Gauge, Icon, format } from './display.jsx'
 import { directions, estimate } from './settings.js'
-import { active, defaults, localAddress, localControl, observe, receiverRow, summary, validAddress, validPort } from './native.js'
+import { active, defaults, localAddress, localControl, observe, receiverRow, selfTest, summary, validAddress, validPort } from './native.js'
 import logo from './wifi.svg'
 import './native.css'
 
@@ -153,7 +153,7 @@ export function Native({ engine }) {
   const [{ info, current, pending, offline, error }, setConnection] = useState({ pending: true })
   const [server, setServer] = useState(false)
   const [client, setClient] = useState(() => read('lastPeer', { address: '', port: 5201 }, true))
-  const [host, setHost] = useState({ address: '', port: 5201 })
+  const [host, setHost] = useState({ port: 5201 })
   const [settings, setSettings] = useState(defaults)
   const [editing, setEditing] = useState(false)
   const [note, setNote] = useState('')
@@ -166,20 +166,31 @@ export function Native({ engine }) {
   const running = current && active(current.phase)
   const locked = pending || offline || running
   const target = server ? host : client
-  const { address, port } = target
-  const self = localAddress(address, addresses, server)
+  const { address = '', port } = target
   const task = !modified && !(pending && !running) && current?.spec?.role === (server ? 'server' : 'client')
     ? current : { phase: 'idle', spec: settings }
+  const self = task.spec.role === 'client' ? selfTest(task, addresses) : localAddress(address, addresses, server)
 
   useEffect(() => {
     const control = observe(engine ?? localControl(), setConnection)
     adapter.current = control
-    return () => control.close()
+    function resume() { if (!document.hidden) control.resume() }
+    window.addEventListener('focus', resume)
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      window.removeEventListener('focus', resume)
+      document.removeEventListener('visibilitychange', resume)
+      control.close()
+    }
   }, [engine])
   useEffect(() => {
     if (!info || running) return
     const first = addresses.find(a => !a.address.startsWith('127.')) ?? addresses[0]
-    if (!addresses.some(a => a.address === host.address)) setHost({ ...host, address: first?.address ?? '' })
+    if (host.address === undefined && first) setHost({ ...host, address: first.address })
+    else if (host.address && !addresses.some(a => a.address === host.address)) {
+      setHost({ ...host, address: '' })
+      if (server) setInvalid('The network address changed. Choose an interface again.')
+    }
   }, [info, running])
   useEffect(() => {
     if (!current?.spec?.role || !current.id) return
@@ -214,7 +225,7 @@ export function Native({ engine }) {
     const saved = read('nativeNote', {})
     const record = {
       ...current, savedAt: new Date().toISOString(), note: saved.id === current.id ? saved.note : '',
-      self: localAddress(address, addresses), version: info.version, revision: info.revision, engineVersion: info.engineVersion,
+      self: selfTest(current, addresses), version: info.version, revision: info.revision, engineVersion: info.engineVersion,
     }
     const next = [record, ...records].slice(0, 20)
     setRecords(next)
@@ -234,6 +245,7 @@ export function Native({ engine }) {
   function start(e) {
     e.preventDefault()
     if (locked) return
+    if (server && !addresses.some(a => a.address === address)) return setInvalid('Choose a network interface.')
     if (!validAddress(address)) return setInvalid('Enter the server’s local IPv4 address.')
     if (!validPort(port)) return setInvalid('Enter a port from 1024 to 65535.')
     setInvalid('')
@@ -246,7 +258,7 @@ export function Native({ engine }) {
   return <div class="native">
     <header>
       <h1><img src={logo} width="40" height="40" alt="" />WiFi Test</h1>
-      <span>iPerf3{info?.engineVersion && ' ' + info.engineVersion} · TCP</span>
+      <span>iPerf3{info?.engineVersion && ' ' + info.engineVersion}{!server && ' · TCP'}</span>
     </header>
     {!current ? <article class="loading" role="status">{error || 'Connecting to WiFi Test…'}</article> :
       !info.available ? <article class="loading" role="alert">{info.error} Install WiFi Test for Apple Silicon and reopen the app.
@@ -267,6 +279,7 @@ export function Native({ engine }) {
             <div class={server ? 'bind' : 'endpoint'}>
               {server ? <label>Network interface
                 <select disabled={locked} value={address} onChange={e => update({ address: e.target.value })}>
+                  {!address && <option value="" disabled>Choose an interface</option>}
                   {addresses.map(a => <option key={a.address} value={a.address}>{a.name} · {a.address}</option>)}
                 </select>
               </label> : <label>Server IPv4
@@ -302,6 +315,6 @@ export function Native({ engine }) {
         {!server && records.length > 0 && <History records={records} />}
       </>}
     {editing && !locked && <Settings value={settings} apply={next => { change(); setSettings(next) }} close={() => setEditing(false)} />}
-    {info && <footer>WiFi Test {info.version} · Native TCP</footer>}
+    {info && <footer>WiFi Test {info.version}{!server && ' · Native TCP'}</footer>}
   </div>
 }

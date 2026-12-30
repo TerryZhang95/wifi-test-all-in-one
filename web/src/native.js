@@ -16,6 +16,11 @@ export function localAddress(address, addresses, server = false) {
   return address.startsWith('127.') || (!server && addresses.some(item => item.address === address))
 }
 
+// The host knows the route when the test started. Addresses can change afterwards.
+export function selfTest(task, addresses) {
+  return task.selfTest ?? localAddress(task.spec.address, addresses, task.spec.role === 'server')
+}
+
 export function receiverRow({ spec, results }, run) {
   const row = {}
   for (const direction of spec.direction === 'both' ? ['download', 'upload'] : [spec.direction]) {
@@ -73,10 +78,11 @@ export function localControl(request = fetch) {
 // If a command loses its response, recover the snapshot before enabling Start.
 export function observe(engine, update, schedule = setTimeout) {
   let info, current, timer, generation = 0, pending = true, offline = false
+  let idlePolls = 0
   function publish(error = '') {
     update({ info, current, pending, offline, error })
   }
-  async function refresh(command) {
+  async function refresh(command, refreshInfo = false) {
     clearTimeout(timer)
     const mine = ++generation
     if (command) {
@@ -84,10 +90,13 @@ export function observe(engine, update, schedule = setTimeout) {
       publish()
     }
     try {
-      if (!info || offline) {
+      // Recheck DHCP addresses every six idle polls (roughly 15 s).
+      const idle = !command && current && !active(current.phase)
+      if (!info || offline || refreshInfo || (idle && ++idlePolls >= 6)) {
         const next = await engine.capabilities()
         if (mine !== generation) return
         info = next
+        idlePolls = 0
       }
       const next = await (command ? command() : engine.snapshot())
       if (mine !== generation) return
@@ -105,6 +114,9 @@ export function observe(engine, update, schedule = setTimeout) {
   }
   refresh()
   return {
+    resume() {
+      if (!pending && (offline || !active(current.phase))) return refresh(null, true)
+    },
     start(spec) {
       if (!pending && !offline && !active(current.phase)) refresh(() => engine.start(spec))
     },

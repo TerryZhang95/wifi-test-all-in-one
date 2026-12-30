@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
-import { defaults, localAddress, localControl, observe, receiverRow, summary, validAddress, validPort } from '../src/native.js'
+import { defaults, localAddress, localControl, observe, receiverRow, selfTest, summary, validAddress, validPort } from '../src/native.js'
 
 const spec = { role: 'client', address: '192.168.0.2', port: 5201, ...defaults }
 const warmup = { spec, id: 'a', seq: 1, phase: 'warmup', direction: 'download', run: 1 }
@@ -141,4 +141,39 @@ test('show the current download during upload without borrowing results from ano
   assert.deepEqual(receiverRow(upload, 3), {})
   assert.equal(summary(upload).rows.length, 1)
   assert.equal(summary(upload).complete, false)
+})
+
+test('host self-test status survives DHCP changes in either direction, with legacy fallback', () => {
+  const local = [{ address: spec.address, name: 'en0' }]
+  assert.equal(selfTest({ ...complete, selfTest: true }, []), true)
+  assert.equal(selfTest({ ...complete, selfTest: false }, local), false)
+  assert.equal(selfTest(complete, local), true)
+  assert.equal(selfTest(complete, []), false)
+})
+
+test('idle polling and returning to the window refresh local addresses', async t => {
+  let calls = 0
+  const sim = await simulate(t, Array(8).fill({ phase: 'idle' }), {
+    capabilities: async () => ({ addresses: [{ address: '192.168.0.' + ++calls }] }),
+  })
+  for (let i = 0; i < 5; i++) await sim.poll()
+  assert.equal(calls, 1)
+  await sim.poll()
+  assert.equal(sim.state().info.addresses[0].address, spec.address)
+  await sim.resume()
+  assert.equal(sim.state().info.addresses[0].address, '192.168.0.3')
+})
+
+test('window focus cannot interrupt a start request or replace a live task', async t => {
+  let finish
+  const sim = await simulate(t, [{ phase: 'idle' }], {
+    start: () => new Promise(resolve => { finish = resolve }),
+  })
+  sim.start(spec)
+  await sim.resume()
+  assert.ok(sim.state().pending)
+  finish(warmup)
+  await setImmediate()
+  await sim.resume()
+  assert.equal(sim.state().current, warmup)
 })
