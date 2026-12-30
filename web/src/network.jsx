@@ -70,3 +70,47 @@ export function Discovery({ engine, choose }) {
     </>}
   </div>
 }
+
+// A local listener does not need Bonjour. Reading the host's socket list
+// does not use a connection, including when the server accepts only one.
+export function LocalServers({ engine, choose, stopped }) {
+  const [result, setResult] = useState()
+  const [revision, setRevision] = useState(0)
+  useEffect(() => {
+    let timer, closed = false, checking = false
+    async function refresh() {
+      clearTimeout(timer)
+      if (document.hidden || closed || checking) return
+      checking = true
+      let data
+      try { data = await engine.localServers() }
+      catch { data = { error: 'Could not check iPerf3 on this Mac.' } }
+      checking = false
+      if (closed) return
+      setResult(data)
+      timer = setTimeout(refresh, 5000)
+    }
+    refresh()
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      closed = true
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [engine, revision])
+  const servers = result?.servers ?? []
+  return <div class="local-servers">
+    <div>
+      <p role="status">{!result ? 'Checking this Mac…' : result.error ||
+        (servers.length ? 'iPerf3 listening on this Mac' : 'No iPerf3 server detected on this Mac')}</p>
+      <button type="button" class="advanced" aria-label="Refresh local servers"
+        onClick={() => { setResult(undefined); setRevision(n => n + 1) }}>Refresh</button>
+    </div>
+    {stopped && <p>Switching to Client stops this app’s server.</p>}
+    {servers.map(({ address, port }) => <div key={address + ':' + port}>
+      <code>{address}:{port}</code>
+      <button type="button" class="advanced" aria-label={'Use ' + address + ':' + port}
+        onClick={() => choose({ address, port })}>Use</button>
+    </div>)}
+  </div>
+}

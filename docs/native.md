@@ -11,7 +11,7 @@ app="/Applications/WiFi Test.app"
 "$app/Contents/MacOS/iperf3" -s -B 127.0.0.1 -p 15201
 ```
 
-Paste `127.0.0.1:15201` into **Server IPv4**. Start a test, reopen the dashboard during a transfer and check the download and upload results. Cancel a second test, then repeat it. Stop the Terminal server with Ctrl+C. For the other role, use **Server settings** to select the loopback interface and port 15201, then click **Server**. This starts the listener only. Start a CLI client with the same port.
+In Client, wait for `127.0.0.1:15201` under **iPerf3 listening on this Mac** or click **Refresh**. Click **Use** and verify the address and port. This reads the macOS listening sockets without sending traffic or requiring Bonjour. It does not start a test. Start a test, reopen the dashboard during a transfer and check the download and upload results. Cancel a second test, then repeat it. Stop the Terminal server with Ctrl+C. For the other role, use **Server settings** to select the loopback interface and port 15201, then click **Server**. This starts the listener only. Start a CLI client with the same port.
 
 ```sh
 "$app/Contents/MacOS/iperf3" -c 127.0.0.1 -p 15201 -P 1 -O 1 -t 10 -J

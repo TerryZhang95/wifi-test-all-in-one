@@ -140,7 +140,7 @@ func (c *controller) handle(w http.ResponseWriter, r *http.Request) {
 	switch action {
 	case "start", "cancel", "delete", "reveal", "browse":
 		method = http.MethodPost
-	case "info", "status", "history", "network", "peers":
+	case "info", "status", "history", "network", "peers", "local-servers":
 	default:
 		fail(w, 404, "Unknown control endpoint.")
 		return
@@ -247,6 +247,21 @@ func (c *controller) handle(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		respond(w, 200, map[string]bool{"ok": true})
+		return
+	case "local-servers":
+		servers, err := iperf.LocalServers(r.Context())
+		if err != nil {
+			fail(w, 503, "Unable to check iPerf3 on this Mac.")
+			return
+		}
+		local := c.local()
+		available := servers[:0]
+		for _, server := range servers {
+			if isLocal(local, server.Address) {
+				available = append(available, server)
+			}
+		}
+		respond(w, 200, map[string]any{"servers": available})
 		return
 	case "peers":
 		respond(w, 200, c.discovery.peers(c.local()))

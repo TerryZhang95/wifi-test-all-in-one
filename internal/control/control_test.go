@@ -81,6 +81,8 @@ func TestPrivateAPI(t *testing.T) {
 	if json.Unmarshal([]byte(check(info(), 200)), &result) != nil || result.Token == "" || len(result.Addresses) == 0 || !result.Available {
 		t.Fatal("invalid info")
 	}
+	check(request(api+"local-servers", "GET", ""), 403)
+	check(request(api+"local-servers", "POST", "{}"), 405)
 	check(request(api+"status", "GET", ""), 403)
 	status := request(api+"status", "GET", "")
 	status.Header.Set("X-WiFi-Token", result.Token)

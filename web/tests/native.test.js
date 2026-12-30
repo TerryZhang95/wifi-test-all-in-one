@@ -214,13 +214,14 @@ test('managed files have second resolution and requests operate only on opaque I
   await engine.network('192.168.1.2')
   await engine.browse(true)
   await engine.peers()
+  await engine.localServers()
   await engine.browse(false)
   await engine.history()
   await engine.history('a&b')
   await engine.reveal('a')
   await engine.remove('b')
   assert.deepEqual(calls.map(c => c.path.split('/').at(-1)),
-    ['info', 'network?address=192.168.1.2', 'browse', 'peers', 'browse', 'history', 'history?before=a%26b', 'reveal', 'delete'])
+    ['info', 'network?address=192.168.1.2', 'browse', 'peers', 'local-servers', 'browse', 'history', 'history?before=a%26b', 'reveal', 'delete'])
   for (const call of calls.slice(1)) assert.equal(call.headers['X-WiFi-Token'], 'session')
   assert.deepEqual(calls.filter(c => c.method === 'POST').map(c => JSON.parse(c.body)),
     [{ enabled: true }, { enabled: false }, { id: 'a' }, { id: 'b' }])

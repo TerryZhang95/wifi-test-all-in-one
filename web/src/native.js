@@ -91,6 +91,7 @@ export function localControl(request = fetch) {
       return command
     },
     peers: () => send('peers'),
+    localServers: () => send('local-servers'),
     history: before => send('history' + (before ? '?before=' + encodeURIComponent(before) : '')),
     reveal: id => send('reveal', { id }),
     remove: id => send('delete', { id }),
