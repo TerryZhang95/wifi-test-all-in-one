@@ -16,6 +16,10 @@ final class DashboardController: UIViewController, WKNavigationDelegate, WKUIDel
     private var generation = 0
     private var page: WKWebView?
     private var policy: DashboardPolicy?
+    private var pendingLink: ConnectionLink?
+    private var linkExpires: TimeInterval = 0
+    private var sendingLink = false
+    private var connected = false
     private var confirmation: UIAlertController?
     private var reply: (@MainActor (Bool) -> Void)?
     private var temporaryFolder: URL?
@@ -71,6 +75,38 @@ final class DashboardController: UIViewController, WKNavigationDelegate, WKUIDel
         }
     }
 
+    func receive(_ target: ConnectionLink) {
+        pendingLink = target
+        linkExpires = ProcessInfo.processInfo.systemUptime + 30
+        deliverLink()
+    }
+
+    // didFinish may precede the dynamically loaded dashboard module or the
+    // first session snapshot. Retry a pending link only until acknowledged.
+    private func deliverLink() {
+        if ProcessInfo.processInfo.systemUptime >= linkExpires { pendingLink = nil }
+        guard connected, monitor != nil, !sendingLink, let target = pendingLink,
+              let page, !page.isLoading, policy?.allows(page.url) == true else { return }
+        pendingLink = nil
+        sendingLink = true
+        page.evaluateJavaScript(target.script) { [weak self, weak page] value, _ in
+            guard let self, let page, page === self.page else { return }
+            self.sendingLink = false
+            if value as? Bool == false && self.pendingLink == nil {
+                self.pendingLink = target
+            }
+            if self.pendingLink != nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                    self?.deliverLink()
+                }
+            }
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if webView === page { deliverLink() }
+    }
+
     func enter() {
         loadViewIfNeeded()
         monitor?.cancel()
@@ -81,12 +117,12 @@ final class DashboardController: UIViewController, WKNavigationDelegate, WKUIDel
                 self?.connect()
             }
         }
-        network.start(queue: .main)
         monitor = network
-        connect()
+        network.start(queue: .main)
     }
 
     func leave() {
+        connected = false
         generation += 1
         monitor?.cancel()
         monitor = nil
@@ -121,28 +157,34 @@ final class DashboardController: UIViewController, WKNavigationDelegate, WKUIDel
     }
 
     private func connect() {
-        guard monitor != nil else { return }
+        guard let monitor else { return }
+        connected = false
+        let media = mediaByName(monitor.currentPath.availableInterfaces.map { ($0.name, $0.type) })
         generation += 1
         let request = generation
         Self.host.async { [weak self] in
-            let result = Self.start()
+            let result = Self.start(media)
             DispatchQueue.main.async { [weak self] in
                 guard let self, request == self.generation else { return }
                 guard let result else { self.status(failed: true); return }
                 if self.policy?.url != result.url { self.show(result) }
+                self.connected = true
+                self.deliverLink()
             }
         }
     }
 
-    nonisolated private static func start() -> DashboardPolicy? {
+    nonisolated private static func start(_ media: [String: String]) -> DashboardPolicy? {
         guard let directory = try? FileManager.default.url(for: .applicationSupportDirectory,
             in: .userDomainMask, appropriateFor: nil, create: true),
-            let pointer = WiFiStart(directory.path, localLinks()) else { return nil }
+            let pointer = WiFiStart(directory.path, localLinks(media)) else { return nil }
         defer { WiFiFree(pointer) }
         return DashboardPolicy(String(cString: pointer))
     }
 
     private func removePage() {
+        connected = false
+        sendingLink = false
         cancelConfirmation()
         page?.navigationDelegate = nil
         page?.uiDelegate = nil

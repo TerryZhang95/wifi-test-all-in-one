@@ -81,7 +81,7 @@ function reading(row, from) {
 // Native readings arrive once per second. Split a series on a missing field,
 // a skipped poll, a direction/run change or a gap in measured intervals.
 function radioSegments(signals, segments) {
-  for (const metric of ['rssi', 'noise', 'snr', 'txRate']) {
+  for (const metric of ['rssi', 'noise', 'snr', 'txRate', 'rxRate']) {
     let segment, last
     for (const p of signals) {
       const value = p.wifi?.[metric]

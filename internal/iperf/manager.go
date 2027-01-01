@@ -146,6 +146,7 @@ func (m *Manager) Start(spec Spec) (Snapshot, error) {
 // PhaseClock is a lightweight, atomic view of the current sampling window.
 // Reading it neither advances the UI sequence nor copies the interval series.
 type PhaseClock struct {
+	PathChanged                    bool
 	Since                          time.Time
 	Run                            int
 	Direction, Phase, LocalAddress string
@@ -154,7 +155,7 @@ type PhaseClock struct {
 func (m *Manager) Clock() PhaseClock {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return PhaseClock{Since: m.since, Run: m.state.Run, Direction: m.state.Direction, Phase: m.state.Phase, LocalAddress: m.state.LocalAddress}
+	return PhaseClock{PathChanged: m.state.PathChanged, Since: m.since, Run: m.state.Run, Direction: m.state.Direction, Phase: m.state.Phase, LocalAddress: m.state.LocalAddress}
 }
 
 func (m *Manager) Snapshot() Snapshot {
@@ -183,6 +184,7 @@ func clonePtr[T any](p *T) *T {
 
 func (s Snapshot) clone() Snapshot {
 	s.Mbps, s.IdleMs = clonePtr(s.Mbps), clonePtr(s.IdleMs)
+	s.Echo = s.Echo.clone()
 	s.Samples = slices.Clone(s.Samples)
 	s.Results = slices.Clone(s.Results)
 	for i := range s.Results {
@@ -277,7 +279,9 @@ func (m *Manager) run(ctx context.Context, spec Spec) string {
 		}
 	}
 
-	if spec.Latency {
+	if m.echoEnabled(spec) {
+		m.beginEcho(ctx, spec)
+	} else if spec.Latency {
 		m.mu.Lock()
 		m.setPhase("latency")
 		m.mu.Unlock()

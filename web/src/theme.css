@@ -34,6 +34,7 @@
   --plot-noise: #FC96CE;
   --plot-snr: #60DECC;
   --plot-tx: #BEABFF;
+  --plot-rx: #F5A7D5;
   --plot-cursor: #F5F7F1;
   --series-1: var(--plot-down);
   --series-2: var(--plot-up);
@@ -95,6 +96,7 @@
   --plot-noise: #A22365;
   --plot-snr: #00685A;
   --plot-tx: #6542AC;
+  --plot-rx: #922663;
   --plot-cursor: #141612;
   --scrim: rgb(0 0 0 / 35%);
 }

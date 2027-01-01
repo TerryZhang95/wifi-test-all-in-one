@@ -20,7 +20,7 @@ The installer includes the [shared Sample Gate icon](../assets/brand/README.md) 
 
 [ESnet iPerf3 3.22.2](https://github.com/esnet/iperf/releases/tag/3.22.2) ships unpatched. [The source pin](iperf3.json) records the [official release archive](https://downloads.es.net/pub/iperf/iperf-3.22.2.tar.gz), its published SHA-256 and the digest of the archive's full LICENSE. When changing the pin, verify the digest against the upstream release asset and review the license again. GitHub's automatically generated source snapshots have different hashes.
 
-The build checks the archive before extraction and links libiperf statically into `Contents/MacOS/iperf3`. OpenSSL and iPerf3 authentication are disabled. Use only a trusted local network. The app includes `WiFi-Test-LICENSE.txt`, `Go-LICENSE.txt`, `Preact-LICENSE.txt` and `iperf3-LICENSE.txt` in `Contents/Resources`. The engine is ad hoc signed first, followed by the app. The installer has no Developer ID signature or notarization. macOS may block this preview installer.
+The build checks the archive before extraction and links libiperf statically into `Contents/MacOS/iperf3`. OpenSSL and iPerf3 authentication are disabled. Use only a trusted local network. The app includes `WiFi-Test-LICENSE.txt`, `Go-LICENSE.txt`, `Preact-LICENSE.txt`, `uqr-LICENSE.txt` and `iperf3-LICENSE.txt` in `Contents/Resources`. The engine is ad hoc signed first, followed by the app. The installer has no Developer ID signature or notarization. macOS may block this preview installer.
 
 ## Check a package without installing
 

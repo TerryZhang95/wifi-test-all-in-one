@@ -60,7 +60,7 @@ async function transfer(runPhase, now, report, { warmup, duration, interval }) {
     end = now()
     if (end < cutoff && end - last >= interval) {
       report({ speed: mbps(bytes - lastBytes, end - last), measuredAt: start,
-        interval: { start: (last - start) / 1000, end: (end - start) / 1000 } })
+        interval: { bytes: bytes - lastBytes, start: (last - start) / 1000, end: (end - start) / 1000 } })
       last = end
       lastBytes = bytes
     }
@@ -68,7 +68,7 @@ async function transfer(runPhase, now, report, { warmup, duration, interval }) {
   })
   if (bytes <= 0 || end <= start) throw new Error('No measurable transfer. Retry the test.')
   // A short last interval belongs on the plot but must not change the live sampling cadence.
-  if (end > last) report({ measuredAt: start, interval: { start: (last - start) / 1000,
+  if (end > last) report({ measuredAt: start, interval: { bytes: bytes - lastBytes, start: (last - start) / 1000,
     end: (end - start) / 1000, mbps: mbps(bytes - lastBytes, end - last) } })
   return mbps(bytes, end - start)
 }
@@ -184,6 +184,7 @@ export async function measure(report, send = request, now = () => performance.no
     samples.push(now() - start)
   }
   Object.assign(results, latencyStats(samples))
+  report({ phase: 'latency', results: { ...results }, pings: samples })
   for (const [phase, run] of Object.entries({ download, upload })) {
     if (settings.direction !== 'both' && settings.direction !== phase) continue
     const update = data => report({ phase, results: { ...results }, ...data })

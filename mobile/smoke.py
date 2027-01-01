@@ -51,11 +51,12 @@ def exercise(lib, root):
     first = info(endpoint, url.fragment)
     assert first["roles"] == ["client"] and not first["addresses"]
     lib.WiFiCancel()
-    new = urlsplit(start(lib, root, "192.0.2.4/24"))
+    new = urlsplit(start(lib, root, "192.0.2.4/24|Wi-Fi"))
     endpoint = "http://" + new.netloc + "/api/native/info"
     info(endpoint, url.fragment, 403)
     second = info(endpoint, new.fragment)
     assert second["addresses"][0]["address"] == "192.0.2.4"
+    assert second["addresses"][0]["name"] == "Wi-Fi"
     assert first["token"] != second["token"]
     assert first["engineVersion"] == second["engineVersion"] and second["available"]
 

@@ -28,6 +28,8 @@ for key, value in {
     require(info.get(key) == value, f"expected {key} = {value}")
 require(info.get("NSLocalNetworkUsageDescription"), "missing local network notice")
 require(info.get("CFBundleIcons"), "missing app icon")
+require([item.get("CFBundleURLSchemes") for item in info.get("CFBundleURLTypes", [])] == [["wifitest"]],
+        "missing or unexpected deep link scheme")
 
 binary = app / info["CFBundleExecutable"]
 require(tool("lipo", "-archs", binary) == "arm64", "expected arm64")
@@ -42,7 +44,7 @@ for locale in ("en", "zh-Hans"):
     for resource in ("InfoPlist", "Localizable"):
         path = app / f"{locale}.lproj" / f"{resource}.strings"
         require(path.is_file() and path.stat().st_size, f"missing {path.name} for {locale}")
-for name in ("Go", "Preact", "WiFi-Test", "iperf3"):
+for name in ("Go", "Preact", "uqr", "WiFi-Test", "iperf3"):
     path = app / "licenses" / f"{name}-LICENSE.txt"
     original = Path("bin/mobile/licenses") / path.name
     require(path.is_file() and path.stat().st_size and path.read_bytes() == original.read_bytes(),

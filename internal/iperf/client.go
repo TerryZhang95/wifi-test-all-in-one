@@ -104,6 +104,7 @@ func (m *Manager) begin(data report, s Spec, dir string, at time.Time) (string, 
 		}
 		if m.state.LocalAddress != c.Local || (m.idleSource != "" && m.idleSource != c.Local) {
 			m.state.PathChanged = true
+			m.state.Echo = nil
 			m.state.IdleMs = nil
 			for i := range m.state.Results {
 				m.state.Results[i].LoadedMs = nil
@@ -160,7 +161,9 @@ func (m *Manager) attempt(ctx context.Context, s Spec, dir string) (Result, stri
 		}
 	}()
 	startPing := func() {
-		if s.Latency && source != "" {
+		if m.echoEnabled(s) && source != "" {
+			stopPing = m.loadedEcho(ctx, s, source, dir)
+		} else if s.Latency && source != "" {
 			stopPing = loadedPing(ctx, s, source)
 		}
 	}

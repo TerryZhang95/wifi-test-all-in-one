@@ -38,9 +38,15 @@ install -m 755 ./wifi-test "$HOME/.local/bin/wifi-test"
 
 If the page does not open, check the displayed port, local network permissions, firewall and access point client isolation. A busy server can reject overlapping transfers. Wait for other tests to finish and retry. See the [HTTP endpoints and limits](api.md).
 
+## Save and export
+
+After all runs finish, select **Save in this browser**. IndexedDB stores the settings used at start, times, HTTP samples and per-run results under the current origin. Changing the scheme, host, port or browser gives a different history. View or delete individual tests, or confirm **Clear all** to remove this origin’s saved tests. Clearing site data can also remove them.
+
+Export JSON for the full record or CSV for one row per run. These downloads work even when local storage fails. Cancelled and interrupted tests cannot be saved. No saved record is sent to the server or added to native history.
+
 ## Advanced settings
 
-Choose **Advanced**, adjust the fields and select **Apply**. **Cancel** discards edits. **Restore defaults** takes effect after **Apply**. Reloading clears the test configuration and results. The browser can remember language and theme separately.
+Choose **Advanced**, adjust the fields and select **Apply**. **Cancel** discards edits. **Restore defaults** takes effect after **Apply**. Reloading clears the test configuration and unsaved results. The browser can remember language and theme separately.
 
 | Setting | Default | Effect |
 | --- | --- | --- |

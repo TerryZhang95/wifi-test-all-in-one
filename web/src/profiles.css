@@ -41,3 +41,5 @@
 @media (max-width: 520px) {
   .profile-body { padding-inline: var(--space-4) }
 }
+
+.template-address { margin-top: var(--space-3) }

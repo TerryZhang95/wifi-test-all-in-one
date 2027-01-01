@@ -24,7 +24,7 @@ Measure throughput on your local network and see how it changes with Wi-Fi signa
 | [iPhone and iPad, iOS 16+](docs/ios.md) | Build an arm64 simulator app or a device app with Xcode | [Simulator and signed device tests](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/45) |
 | [Android 9+](docs/android.md) | Build a debug APK for arm64-v8a or x86_64 | [Physical device and x86_64 runtime tests](https://github.com/TerryZhang95/wifi-test-all-in-one/issues/47) |
 
-For a phone test, start an iPerf3 server on a computer on the same LAN. Enter the computer’s IPv4 address and port on the phone. Keep the app in the foreground. The mobile apps use native iPerf3 for traffic and the shared dashboard for controls, history and export. See the [platform plan and acceptance checklist](docs/platform-plan.md).
+For a phone test, start an iPerf3 server on a computer on the same LAN. Enter its IPv4 address and port on the phone or open the QR link shown by a running LAN server in WiFi Test. Check the destination before starting. Opening the link only fills the form. Keep the app in the foreground. The mobile apps use native iPerf3 for traffic and the shared dashboard for controls, history and export. See the [platform plan and acceptance checklist](docs/platform-plan.md).
 
 ## Install the Mac preview
 
@@ -48,11 +48,13 @@ For automatic discovery, enable **Advertise with Bonjour** before starting the s
 ### Read and save results
 
 - Check that the test path shows **Wi-Fi**. Select **Timeline** and **RSSI** to follow signal strength alongside throughput. **Comparison** aligns download and upload at zero even though they run in sequence. The Mac can report wireless readings on other paths too.
-- **Test history** lets you replay results, compare two to four tests and export JSON or CSV. Native client records are saved automatically in `~/Library/Application Support/WiFi Test/Results/`. Review addresses, notes and wireless samples before sharing files. See the [native guide](docs/native.md) for details and troubleshooting.
+- **Test history** lets you filter all pages, compare two to four records, reuse settings and export JSON or CSV. Keep three profiles and up to 12 separate templates. Native client records are saved automatically in `~/Library/Application Support/WiFi Test/Results/`. Review addresses, notes and wireless samples before sharing files. See the [native guide](docs/native.md) for details and troubleshooting.
 
 ## Share a browser quick test
 
 In the Mac window, stop the dashboard if active, then choose **Browser quick test → Start sharing**. On another device on the same LAN, open the displayed LAN address on port `8080`, click **Start** and keep the tab visible. Click **Stop sharing** on the Mac when finished. Guests need no installation and cannot control the native engine. See the [browser and CLI guide](docs/browser.md).
+
+After a complete test, choose **Save in this browser** to keep it for this address and port. Export a full JSON record or a CSV summary before clearing site data. See the [local test guide](docs/local-testing.md) for emulator checks and the optional UDP echo experiment.
 
 ## Build from source
 

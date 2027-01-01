@@ -283,4 +283,6 @@ test('HTTP graph uses measured intervals with the final read and no warm-up', as
     ['upload', 3.5, 7], ['upload', 7, 10.5],
   ])
   assert.equal(samples[1].interval.mbps, mbps(100, 11))
+  assert.deepEqual(samples.map(e => e.interval.bytes), [1000, 100, 1000, 1000, 1000])
+  assert.deepEqual(updates.find(e => e.pings).pings, [2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
 })

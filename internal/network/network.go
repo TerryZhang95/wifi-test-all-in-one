@@ -9,14 +9,17 @@ import (
 )
 
 type WiFi struct {
-	RSSI    int     `json:"rssi,omitempty"`
-	Noise   int     `json:"noise,omitempty"`
-	SNR     *int    `json:"snr,omitempty"`
-	Channel int     `json:"channel,omitempty"`
-	Band    string  `json:"band,omitempty"`
-	Width   int     `json:"width,omitempty"`
-	PHY     string  `json:"phy,omitempty"`
-	TxRate  float64 `json:"txRate,omitempty"`
+	Source    string  `json:"source,omitempty"`
+	Frequency int     `json:"frequency,omitempty"`
+	RxRate    float64 `json:"rxRate,omitempty"`
+	RSSI      int     `json:"rssi,omitempty"`
+	Noise     int     `json:"noise,omitempty"`
+	SNR       *int    `json:"snr,omitempty"`
+	Channel   int     `json:"channel,omitempty"`
+	Band      string  `json:"band,omitempty"`
+	Width     int     `json:"width,omitempty"`
+	PHY       string  `json:"phy,omitempty"`
+	TxRate    float64 `json:"txRate,omitempty"`
 }
 
 type Info struct {

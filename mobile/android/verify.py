@@ -16,10 +16,10 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = "com.github.terryzhang95.wifitest"
 MACHINES = {"arm64-v8a": 183, "x86_64": 62}
-PERMISSIONS = {"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"}
-LICENSES = ("WiFi-Test-LICENSE.txt", "Go-LICENSE.txt", "Preact-LICENSE.txt", "iperf3-LICENSE.txt")
+PERMISSIONS = {"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "android.permission.ACCESS_WIFI_STATE"}
+LICENSES = ("WiFi-Test-LICENSE.txt", "Go-LICENSE.txt", "Preact-LICENSE.txt", "uqr-LICENSE.txt", "iperf3-LICENSE.txt")
 JNI = {"Java_" + PACKAGE.replace(".", "_") + "_NativeBridge_" + method
-       for method in ("start", "stop", "cancel")}
+       for method in ("start", "stop", "cancel", "radioTarget", "observeRadio")}
 PAGE = 16 * 1024
 
 
@@ -43,6 +43,8 @@ def check_manifest(badging, version, code):
         require(re.search(rf"^{field}:\s*'{expected}'$", badging, re.M), f"unexpected {field}")
     permissions = set(re.findall(r"^uses-permission[^:]*:\s*name='([^']+)'", badging, re.M))
     require(permissions == PERMISSIONS, f"unexpected permissions: {sorted(permissions)}")
+    require(re.search(r"^uses-permission[^:]*:\s*name='android\.permission\.ACCESS_WIFI_STATE'.*maxSdkVersion='30'", badging, re.M),
+            "Wi-Fi state permission must be limited to Android 11 and older")
     require(f"launchable-activity: name='{PACKAGE}.MainActivity'" in badging, "missing launcher activity")
     require("application-debuggable" in badging, "expected a debuggable app")
 
@@ -101,9 +103,14 @@ def main():
     run(tools / "apksigner", "verify", "--verbose", args.apk)
     run(tools / "zipalign", "-c", "-P", "16", "4", args.apk)
     check_manifest(run(tools / "aapt2", "dump", "badging", args.apk), args.version, args.code)
+    manifest = run(tools / "aapt2", "dump", "xmltree", "--file", "AndroidManifest.xml", args.apk)
+    links = [block for block in manifest.split("E: intent-filter")[1:] if '"android.intent.action.VIEW"' in block]
+    require(len(links) == 1 and all(f'"{value}"' in links[0] for value in (
+        "android.intent.category.DEFAULT", "android.intent.category.BROWSABLE", "wifitest", "connect"
+    )), "missing or unexpected wifitest://connect intent filter")
     check_contents(args.apk, args.abi, readelf)
     print(f"Verified {PACKAGE} {args.version} ({args.code}), minimum SDK 28, target SDK 36, permissions, "
-          "debug manifest, signature, 16 KiB ZIP alignment and four licenses")
+          "debug manifest, signature, 16 KiB ZIP alignment and five licenses")
 
 
 if __name__ == "__main__":

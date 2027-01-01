@@ -60,7 +60,7 @@ test('the same legend identifies directions, wireless metrics and stable record 
   assert.equal(metrics.upload.color, 'var(--plot-up)')
   assert.deepEqual(radio.map(key => [metrics[key].name, metrics[key].color]), [
     ['RSSI', 'var(--plot-rssi)'], ['Noise', 'var(--plot-noise)'],
-    ['SNR', 'var(--plot-snr)'], ['Tx Link Rate', 'var(--plot-tx)'],
+    ['SNR', 'var(--plot-snr)'], ['Tx Link Rate', 'var(--plot-tx)'], ['Rx Link Rate', 'var(--plot-rx)'],
   ])
   const icons = radio.map(key => metrics[key].legendPath)
   assert.equal(new Set(icons).size, radio.length)
@@ -78,15 +78,15 @@ test('chart labels follow language switches without changing units, directions o
   const units = () => keys.map(key => metrics[key].unit)
   setLanguage('en')
   const original = wifiSeries(record, 'timeline')
-  assert.deepEqual(names(), ['Download', 'Upload', 'RSSI', 'Noise', 'SNR', 'Tx Link Rate'])
+  assert.deepEqual(names(), ['Download', 'Upload', 'RSSI', 'Noise', 'SNR', 'Tx Link Rate', 'Rx Link Rate'])
   setLanguage('zh-Hans')
-  assert.deepEqual(names(), ['下载', '上传', 'RSSI', '噪声', 'SNR', '发送链路速率'])
-  assert.deepEqual(units(), ['Mbps', 'Mbps', 'dBm', 'dBm', 'dB', 'Mbps'])
+  assert.deepEqual(names(), ['下载', '上传', 'RSSI', '噪声', 'SNR', '发送链路速率', '接收链路速率'])
+  assert.deepEqual(units(), ['Mbps', 'Mbps', 'dBm', 'dBm', 'dB', 'Mbps', 'Mbps'])
   assert.deepEqual(phases.map(phaseLabel), ['连接中', '空闲延迟', '预热', '暂停'])
   assert.match(runDescription(2), /^第 2 轮.*Mbps/)
   assert.deepEqual(wifiSeries(record, 'timeline'), original)
   setLanguage('en')
-  assert.deepEqual(names(), ['Download', 'Upload', 'RSSI', 'Noise', 'SNR', 'Tx Link Rate'])
+  assert.deepEqual(names(), ['Download', 'Upload', 'RSSI', 'Noise', 'SNR', 'Tx Link Rate', 'Rx Link Rate'])
   assert.deepEqual(phases.map(phaseLabel), ['Connecting', 'Idle RTT', 'Warm-up', 'Pause'])
   assert.equal(runDescription(2), 'Run 2 throughput in Mbps over measured seconds')
 })

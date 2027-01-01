@@ -50,4 +50,4 @@ Browser worker                         Go HTTP server
 
 The [worker](../web/src/worker.js) runs the [measurement sequence](../web/src/measure.js). It reads the server limits, times HTTP requests, counts download reads and verifies each upload acknowledgement. The [Go handler](../internal/server/server.go) shares a transfer budget across visitors and discards the uploaded bytes. It exposes no native control or history endpoints.
 
-Keep the tab visible. Hiding the page interrupts the worker. Quick-test results stay in the page and never enter the Mac's native history. See the [browser guide](browser.md) and [HTTP API](api.md) for defaults, limits and timing.
+Keep the tab visible. Hiding the page interrupts the worker. A completed quick test can be saved explicitly to the browser’s origin-scoped IndexedDB. Quick tests never enter native history. See the [browser guide](browser.md) and [HTTP API](api.md) for defaults, limits and timing.

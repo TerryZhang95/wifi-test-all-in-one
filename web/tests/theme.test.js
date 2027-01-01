@@ -29,7 +29,7 @@ for (const [name, tokens] of Object.entries({ dark, light })) {
       for (const fg of ['secondary', 'muted', 'accent-ink']) check(fg, surface)
       check('edge', surface, 3)
     }
-    for (const metric of ['down', 'up', 'rssi', 'noise', 'snr', 'tx', 'cursor']) {
+    for (const metric of ['down', 'up', 'rssi', 'noise', 'snr', 'tx', 'rx', 'cursor']) {
       check('plot-' + metric, 'surface', 3)
       check('plot-' + metric, 'selected')
     }

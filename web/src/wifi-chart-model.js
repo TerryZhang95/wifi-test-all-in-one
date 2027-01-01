@@ -8,11 +8,12 @@ export const metrics = {
   rssi: { name: 'RSSI', color: 'var(--plot-rssi)', legendPath: 'M3 13v-2m5 2V8m5 5V5m5 8V2', unit: 'dBm' },
   noise: { get name() { return t('Noise', '噪声') }, color: 'var(--plot-noise)', legendPath: 'M1 8h3l2-5 3 10 3-8 3 6 2-3h4', unit: 'dBm' },
   snr: { name: 'SNR', color: 'var(--plot-snr)', legendPath: 'M4 2h14M4 14h14M11 4v8M8 6l3-3 3 3M8 10l3 3 3-3', unit: 'dB' },
+  rxRate: { get name() { return t('Rx Link Rate', '接收链路速率') }, color: 'var(--plot-rx)', legendPath: 'M9 3l-5 5 5 5m9-10-5 5 5 5', unit: 'Mbps' },
   txRate: { get name() { return t('Tx Link Rate', '发送链路速率') }, color: 'var(--plot-tx)', legendPath: 'M5 3l5 5-5 5m8-10 5 5-5 5', unit: 'Mbps' },
 }
 
 export const directions = ['download', 'upload']
-export const radio = ['rssi', 'noise', 'snr', 'txRate']
+export const radio = ['rssi', 'noise', 'snr', 'txRate', 'rxRate']
 
 export const uploadDash = '8 6'
 export const recordDashes = ['', '8 3', '2 4', '9 4 2 4']

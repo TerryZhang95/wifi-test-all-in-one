@@ -6,9 +6,12 @@ import (
 	"time"
 )
 
-// The radio describes this Mac's environment. The snapshot's Path and
+// The radio describes the local radio environment. The snapshot's Path and
 // SelfTest fields independently identify the route taken by the traffic.
 type wifiReport struct {
+	Source      string     `json:"source,omitempty"`
+	Frequency   []int      `json:"frequency,omitempty"`
+	RxRate      wifiMetric `json:"rxRate,omitzero"`
 	SampleCount int        `json:"sampleCount"`
 	FirstAt     time.Time  `json:"firstAt,omitzero"`
 	LastAt      time.Time  `json:"lastAt,omitzero"`
@@ -56,10 +59,16 @@ func summarizeWiFi(samples []wifiSample) *wifiReport {
 		if w == nil {
 			continue
 		}
+		availableRx := w.RxRate > 0 && !math.IsInf(w.RxRate, 1)
 		availableRate := w.TxRate > 0 && !math.IsInf(w.TxRate, 1)
 		if w.PHY == "" && w.Band == "" && w.Channel == 0 && w.Width == 0 &&
-			w.RSSI == 0 && w.Noise == 0 && w.SNR == nil && !availableRate {
+			w.RSSI == 0 && w.Noise == 0 && w.SNR == nil && !availableRate && !availableRx && w.Frequency == 0 {
 			continue
+		}
+		if r.SampleCount == 0 {
+			r.Source = w.Source
+		} else if r.Source != w.Source {
+			r.Source = "mixed"
 		}
 		r.SampleCount++
 		if !sample.At.IsZero() && (r.FirstAt.IsZero() || sample.At.Before(r.FirstAt)) {
@@ -67,6 +76,10 @@ func summarizeWiFi(samples []wifiSample) *wifiReport {
 		}
 		if sample.At.After(r.LastAt) {
 			r.LastAt = sample.At
+		}
+		observeValue(&r.Frequency, w.Frequency)
+		if availableRx {
+			r.RxRate.add(w.RxRate)
 		}
 		observeValue(&r.PHY, w.PHY)
 		observeValue(&r.Band, w.Band)

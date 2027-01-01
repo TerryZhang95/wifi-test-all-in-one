@@ -39,6 +39,8 @@ The bundled WiFiTest executable prints its build number with `--version` and sou
 | GET `/api/native/profiles` | List saved client profiles. |
 | POST `/api/native/save-profile` | Send `name` and a nested client `spec`. Include the current `id` to replace a profile. Use the new ID returned in `profiles` for subsequent edits. |
 | POST `/api/native/delete-profile` | Remove one profile by ID. |
+| GET `/api/native/templates` | List up to 12 templates under the same `profiles` response key. |
+| POST `/api/native/save-template`, `/api/native/delete-template` | Same payloads as profiles. Pass the latest ID for rename, overwrite or delete. |
 | POST `/api/native/start` | Submit a server or client spec and receive the starting snapshot. A conflicting task in the same role returns 409. |
 | POST `/api/native/cancel` | Submit the current task ID as `{"id":"…"}`. The host waits for process exit. A stale ID returns 409. |
 | GET `/api/native/network?address=…` | Preview the route to a directly connected IPv4 target. Without a target, read available radio metrics. |
@@ -78,7 +80,11 @@ Client requests add `direction`, `streams`, `duration`, `warmup`, `runs`, `proto
 
 Each protocol keeps its own applied settings while the page is open. The UDP form starts at 100 Mbps and the TCP form at one stream. Both default to one run, ten measured seconds per direction, one second of warm-up, and latency measurement enabled. The native chart opens in Comparison mode. Switch to Timeline to see all directions and rounds in chronological order.
 
+A running, app-managed LAN server shows an offline QR code while its address is available. Opening `wifitest://connect?host=192.168.1.50&port=5201` in the installed client sets the address and port only. Check the destination before starting. The link supplies no credentials or proof of server identity.
+
 **Save profile** stores up to three named client configurations in `~/Library/Application Support/WiFi Test/Profiles.json`. Use a unique, case-insensitive name of up to 40 characters. Each profile stores the selected protocol and its applied settings, port and optional address. Notes are excluded. Applying a profile with a blank address keeps the address in the form. No profile is applied automatically. Use **Save profile** or **Manage profiles** to replace or delete an existing entry.
+
+**Templates** keeps up to 12 more settings in a separate `Templates.json`. The three original profiles remain readable by older builds. **Use these settings** in a history detail restores the test parameters without copying notes or starting a transfer.
 
 The browser polls each task snapshot and redraws its measured intervals on refresh. The host collects wireless samples during the test even when the tab closes. Raw timestamped readings live in `wifiSamples`. The optional `wifiReport` contains distinct PHY, band, channel and width values and per-metric sample counts, minima, averages and maxima for RSSI, noise, SNR and transmit rate. Missing readings are excluded. These values describe the Mac’s radio, including on loopback and Ethernet. The path is recorded separately. A route change suppresses RTT comparisons. Local self-tests are marked separately. Idle and loaded RTTs are medians of replies from the same endpoint. The HTTP guest service cannot use these controls.
 
@@ -99,7 +105,7 @@ Review the target address, note and radio details before sharing a JSON file.
 
 History includes completed, failed and cancelled tasks. Save time appears in local time to the second. New files use local save time in `WiFi-Test-YYYYMMDD-HHMMSS.json`. A name collision adds a numeric suffix starting at `-2` before the extension. The record keeps its unique ID and precise timestamp. History sorts by that timestamp and reads existing UTC filenames without renaming them. JSON and CSV downloads use the shorter naming format. Records persist across restarts and port changes. If saving fails, export a copy from the dashboard before starting another test. Browser quick tests have no entry in this history.
 
-The host reads regular files up to 512 KiB, checks the schema and filename against the record, and skips ambiguous duplicate IDs. History uses the last visible record ID as the next page cursor. If the cursor disappears, restart from the first page. Bulk selection can include the current page or all pages. The browser snapshots the selected IDs and uses the existing authenticated delete request for each after one confirmation. Comparison uses a separate selection of two to four records. See the [macOS client test plan](mac-client-test-plan.md) for coverage.
+The host reads regular files up to 512 KiB, checks the schema and filename against the record, and skips ambiguous duplicate IDs. History uses the last visible record ID as the next page cursor. If the cursor disappears, restart from the first page. The history endpoint filters before pagination. It accepts RFC 3339 `from` (inclusive) and `to` (exclusive) saved times, exact IPv4 `address`, `protocol` (tcp or udp), `phase` (complete, cancelled or error) and a case-insensitive `note` substring. The UI converts inclusive local dates to those bounds. Changing filters clears the deletion selection. Bulk selection can include the current page or all matching pages. The browser snapshots the selected IDs and uses the existing authenticated delete request for each after one confirmation. Comparison uses a separate selection of two to four records. See the [macOS client test plan](mac-client-test-plan.md) for coverage.
 
 ## Time-aligned measurements
 

@@ -139,6 +139,9 @@ dialog .fields .udp-target label { margin: 0 }
 .managed-server b { font-size: .875rem }
 .managed-server .open { color: var(--ok) }
 .managed-server > div + div, .copy-address { justify-content: flex-start }
+.server-code { margin: 0; display: grid; justify-items: start; gap: var(--space-2) }
+.server-code svg { width: 246px; max-width: 100%; height: auto; forced-color-adjust: none }
+.server-code figcaption { color: var(--secondary); font-size: .875rem }
 .listener { display: grid; gap: var(--space-4); min-width: 0 }
 .listener h2 { display: flex; align-items: center; gap: var(--space-3) }
 .listener h2 svg { flex: none; width: 1.5rem; height: 1.5rem; color: var(--muted) }

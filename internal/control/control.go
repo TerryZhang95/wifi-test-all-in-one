@@ -149,9 +149,9 @@ func (c *controller) handle(w http.ResponseWriter, r *http.Request) {
 	action := strings.TrimPrefix(r.URL.Path, "/api/native/")
 	method := http.MethodGet
 	switch action {
-	case "start", "cancel", "delete", "reveal", "browse", "save-profile", "delete-profile":
+	case "start", "cancel", "delete", "reveal", "browse", "save-profile", "delete-profile", "save-template", "delete-template":
 		method = http.MethodPost
-	case "info", "status", "history", "network", "peers", "local-servers", "profiles":
+	case "info", "status", "history", "network", "peers", "local-servers", "profiles", "templates":
 	default:
 		fail(w, 404, "Unknown control endpoint.")
 		return
@@ -188,7 +188,7 @@ func (c *controller) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch action {
-	case "profiles", "save-profile", "delete-profile":
+	case "profiles", "save-profile", "delete-profile", "templates", "save-template", "delete-template":
 		c.handleProfiles(w, r, action)
 		return
 	case "status":
@@ -263,7 +263,12 @@ func (c *controller) handle(w http.ResponseWriter, r *http.Request) {
 		respond(w, 200, snap)
 		return
 	case "history":
-		result, err := c.history.list(r.URL.Query().Get("before"))
+		filter, err := parseHistoryQuery(r.URL.RawQuery)
+		if err != nil {
+			fail(w, 400, "Invalid history filters.")
+			return
+		}
+		result, err := c.history.listMatching(filter)
 		if err != nil {
 			fail(w, 409, "Could not read history. Refresh and try again.")
 			return

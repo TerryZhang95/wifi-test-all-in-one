@@ -1,13 +1,25 @@
 import Foundation
 import Darwin
+import Network
+
+// Only associate an OS-reported medium with its exact interface name. A
+// default Wi-Fi route is insufficient evidence about any other address.
+func mediaByName(_ interfaces: [(String, NWInterface.InterfaceType)]) -> [String: String] {
+    var result: [String: String] = [:]
+    for (name, type) in interfaces {
+        let medium = type == .wifi ? "Wi-Fi" : type == .wiredEthernet ? "Ethernet" : "LAN"
+        result[name] = result[name] == nil || result[name] == medium ? medium : "LAN"
+    }
+    return result
+}
 
 // en* covers the built-in Wi-Fi link and attached Ethernet adapters.
 // Never grant a prefix based on cellular (pdp_ip*) or a tunnel (utun*).
-func localLinks() -> String {
+func localLinks(_ media: [String: String] = [:]) -> String {
     var first: UnsafeMutablePointer<ifaddrs>?
     guard getifaddrs(&first) == 0, let head = first else { return "" }
     defer { freeifaddrs(head) }
-    var cidrs = Set<String>()
+    var cidrs = [String]()
     for item in sequence(first: head, next: { $0.pointee.ifa_next }) {
         let link = item.pointee
         let flags = Int32(link.ifa_flags)
@@ -22,7 +34,13 @@ func localLinks() -> String {
         if getnameinfo(address, socklen_t(address.pointee.sa_len), &host, socklen_t(host.count),
                        nil, 0, NI_NUMERICHOST) == 0 {
             let ip = String(decoding: host.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-            cidrs.insert("\(ip)/\(bits)")
+            let medium = media[String(cString: link.ifa_name)] ?? "LAN"
+            #if targetEnvironment(simulator)
+            let source = "|emulator"
+            #else
+            let source = ""
+            #endif
+            cidrs.append("\(ip)/\(bits)|\(medium)\(source)")
         }
     }
     return cidrs.sorted().joined(separator: ",")

@@ -8,6 +8,8 @@ import { Icon, format } from './display.jsx'
 import { Advanced } from './advanced.jsx'
 import { defaults, directions } from './settings.js'
 import { medians } from './measure.js'
+import { completedQuickTest } from './quick-history.js'
+import { QuickHistory, Runs } from './quick-history.jsx'
 import { AppHeader } from './header.jsx'
 import './quick.css'
 import { installWebViewSupport } from './webview.js'
@@ -49,16 +51,6 @@ function Timing({ state, settings }) {
   </div>
 }
 
-function History({ rows }) {
-  return <div class="table-scroll" role="region" tabIndex="0" aria-label={t('Completed runs', '已完成的轮次')}><table>
-    <caption>{t('Completed runs', '已完成的轮次')}</caption>
-    <thead><tr><th>{t('Run', '轮次')}</th>{Object.entries(labels()).map(([key, label]) =>
-      <th key={key}>{label}<br />{key === 'download' || key === 'upload' ? 'Mbps' : 'ms'}</th>)}</tr></thead>
-    <tbody>{rows.map((row, i) => <tr key={i}><th scope="row">{i + 1}</th>
-      {Object.keys(labels()).map(key => <td key={key}>{format(row[key])}</td>)}</tr>)}</tbody>
-  </table></div>
-}
-
 function App() {
   const [settings, setSettings] = useState(defaults)
   const [samples, setSamples] = useState([])
@@ -98,6 +90,9 @@ function App() {
     setSamples([])
     const failure = { phase: 'error', message: 'Cannot run the test. Reload in an up-to-date browser.' }
     try {
+      const startedAt = new Date().toISOString()
+      const spec = Object.freeze({ ...settings })
+      const intervals = [], pings = []
       const current = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
       worker.current = current
       setState({ phase: 'latency', run: 1, rows: [] })
@@ -106,13 +101,18 @@ function App() {
       }
       current.onmessage = ({ data }) => {
         if (current !== worker.current) return
-        if (data.interval) setSamples(prev => [...prev, {
-          run: data.run, direction: data.phase, mbps: data.speed, ...data.interval,
-        }])
+        if (data.pings) pings.push({ run: data.run, milliseconds: data.pings })
+        if (data.interval) {
+          intervals.push({ run: data.run, direction: data.phase, mbps: data.speed, ...data.interval })
+          setSamples(intervals.slice())
+        }
+        if (data.phase === 'complete') {
+          data.record = completedQuickTest(startedAt, spec, data, intervals, pings)
+        }
         if (data.phase === 'error' || data.phase === 'complete') stop(data)
         else setState(data)
       }
-      current.postMessage(Object.freeze({ ...settings }))
+      current.postMessage(spec)
     } catch {
       stop(failure)
     }
@@ -153,8 +153,9 @@ function App() {
           </dd>
         </div>)}
       </dl>
-      {settings.runs > 1 && rows.length > 0 && <History rows={rows} />}
+      {settings.runs > 1 && rows.length > 0 && <Runs rows={rows} />}
     </article>
+    <QuickHistory result={state.record} />
   </>
 }
 

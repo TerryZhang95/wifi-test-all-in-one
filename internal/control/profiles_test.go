@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -60,6 +61,8 @@ func TestProfilesAPI(t *testing.T) {
 	p := sampleProfile("桌面")
 	request(http.MethodGet, "profiles", nil, 403)
 	request(http.MethodPost, "save-profile", p, 403)
+	request(http.MethodGet, "templates", nil, 403)
+	request(http.MethodPost, "save-template", p, 403)
 	request(http.MethodGet, "info", nil, 200)
 	request(http.MethodGet, "save-profile", nil, 405)
 	request(http.MethodPost, "profiles", nil, 405)
@@ -89,6 +92,60 @@ func TestProfilesAPI(t *testing.T) {
 	if err != nil || len(rows) != 3 || !slices.Equal(rows, saved) {
 		t.Fatalf("reopen %v %v", rows, err)
 	}
+	t.Run("independent templates", func(t *testing.T) {
+		original := filepath.Join(filepath.Dir(newHistory().dir), profilesFile)
+		legacy, err := os.ReadFile(original)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request(http.MethodGet, "save-template", nil, 405)
+		request(http.MethodPost, "templates", nil, 405)
+		request(http.MethodPost, "delete-template", map[string]string{"id": "../invalid"}, 400)
+		if items := request(http.MethodGet, "templates", nil, 200); items == nil || len(items) != 0 {
+			t.Fatal("templates were copied from quick profiles")
+		}
+		blank := sampleProfile("桌面")
+		blank.Spec.Address = ""
+		firstTemplate := request(http.MethodPost, "save-template", blank, 200)[0]
+		if firstTemplate.Spec.Address != "" || firstTemplate.ID == first.ID {
+			t.Fatal("blank address or independent ID not preserved")
+		}
+		request(http.MethodPost, "save-template", first, 409)
+		request(http.MethodPost, "delete-template", map[string]string{"id": first.ID}, 409)
+		request(http.MethodPost, "delete-profile", map[string]string{"id": firstTemplate.ID}, 409)
+		request(http.MethodPost, "save-template", sampleProfile(strings.Repeat("x", 41)), 400)
+		request(http.MethodPost, "save-template", map[string]any{"name": "oops", "spec": blank.Spec, "note": "private"}, 400)
+		var templates []profile
+		for i := 1; i < 12; i++ {
+			templates = request(http.MethodPost, "save-template", sampleProfile("Test "+strconv.Itoa(i)), 200)
+		}
+		request(http.MethodPost, "save-template", sampleProfile("overflow"), 409)
+		next, err := newHistory().profiles("templates", profile{})
+		if err != nil || len(next) != 12 || !slices.Equal(next, templates) {
+			t.Fatal("lost templates on restart", err)
+		}
+		replacement := firstTemplate
+		replacement.Name = "test 1"
+		request(http.MethodPost, "save-template", replacement, 409)
+		replacement.Name = "Renamed"
+		replacement.Spec.Bitrate = 75
+		updated := request(http.MethodPost, "save-template", replacement, 200)
+		if len(updated) != 12 || updated[0].Name != "Renamed" || updated[0].ID == firstTemplate.ID || updated[0].Spec.Bitrate != 75 {
+			t.Fatal("update at capacity", updated)
+		}
+		request(http.MethodPost, "save-template", firstTemplate, 409)
+		request(http.MethodPost, "delete-template", map[string]string{"id": firstTemplate.ID}, 409)
+		left := request(http.MethodPost, "delete-template", map[string]string{"id": updated[0].ID}, 200)
+		if !slices.Equal(left, templates[1:]) {
+			t.Fatal("wrong template deleted")
+		}
+		if data, err := os.ReadFile(original); err != nil || !bytes.Equal(data, legacy) {
+			t.Fatal("template operation rewrote legacy file", err)
+		}
+		if got := request(http.MethodGet, "profiles", nil, 200); !slices.Equal(got, saved) {
+			t.Fatal("quick profiles changed")
+		}
+	})
 	first.Spec.Bitrate = 350
 	updated := request(http.MethodPost, "save-profile", first, 200)
 	if len(updated) != 3 || updated[0].Spec.Bitrate != 350 || first.ID == updated[0].ID {
@@ -110,6 +167,27 @@ func TestProfilesAPI(t *testing.T) {
 	info, err := os.Stat(filepath.Join(filepath.Dir(h.dir), profilesFile))
 	if err != nil || runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
 		t.Fatal("profile permissions", err)
+	}
+}
+
+func TestBrokenTemplatesDoNotBlockQuickProfiles(t *testing.T) {
+	isolateHistory(t)
+	h := newHistory()
+	if _, err := h.profiles("save-template", sampleProfile("lib")); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(filepath.Dir(h.dir), templatesFile)
+	if err := os.WriteFile(file, []byte("broken"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.profiles("save-template", sampleProfile("new")); err == nil {
+		t.Fatal("overwrote corrupt library")
+	}
+	if _, err := h.profiles("save-profile", sampleProfile("quick")); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(file); err != nil || string(data) != "broken" {
+		t.Fatal("corrupt library modified", err)
 	}
 }
 
