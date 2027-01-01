@@ -116,6 +116,9 @@ export function localControl(request = fetch, fragment = globalThis.location?.ha
     profiles: () => send('profiles'),
     saveProfile: profile => send('save-profile', profile),
     deleteProfile: id => send('delete-profile', { id }),
+    templates: () => send('templates'),
+    saveTemplate: template => send('save-template', template),
+    deleteTemplate: id => send('delete-template', { id }),
     network: address => send('network?address=' + encodeURIComponent(address)),
     // Serialize quick off/on changes so a delayed stop cannot cancel a new search.
     browse(enabled) {
@@ -125,7 +128,12 @@ export function localControl(request = fetch, fragment = globalThis.location?.ha
     },
     peers: () => send('peers'),
     localServers: () => send('local-servers'),
-    history: before => send('history' + (before ? '?before=' + encodeURIComponent(before) : '')),
+    history(before, filters = {}) {
+      const params = new URLSearchParams(filters)
+      if (before) params.set('before', before)
+      const query = params.toString()
+      return send(query ? 'history?' + query : 'history')
+    },
     reveal: id => send('reveal', { id }),
     remove: id => send('delete', { id }),
     start: spec => send('start', spec),
@@ -137,7 +145,7 @@ export function localControl(request = fetch, fragment = globalThis.location?.ha
 // If a command loses its response, recover the snapshot before enabling Start.
 export function observe(engine, update, schedule = setTimeout, role = 'client') {
   let info, current, timer, generation = 0, pending = true, offline = false
-  let idlePolls = 0
+  let addressPolls = 0
   function publish(error = '') {
     update({ info, current, pending, offline, error })
   }
@@ -149,13 +157,14 @@ export function observe(engine, update, schedule = setTimeout, role = 'client') 
       publish()
     }
     try {
-      // Recheck DHCP addresses every six idle polls (roughly 15 s).
-      const idle = !command && current && !active(current.phase)
-      if (!info || offline || refreshInfo || (idle && ++idlePolls >= 6)) {
+      // Recheck the address of a running listener too, so a QR code
+      // cannot keep advertising an interface lost after server startup.
+      const checkAddresses = !command && current && (role === 'server' || !active(current.phase))
+      if (!info || offline || refreshInfo || (checkAddresses && ++addressPolls >= 6)) {
         const next = await engine.capabilities()
         if (mine !== generation) return
         info = next
-        idlePolls = 0
+        addressPolls = 0
       }
       const next = await (command ? command() : engine.snapshot(role))
       if (mine !== generation) return
@@ -194,12 +203,41 @@ export function localTime(iso) {
     [d.getHours(), d.getMinutes(), d.getSeconds()].map(pad).join(':')
 }
 
-export function comparable(records) {
+const comparisonKeys = ['address', 'port', 'protocol', 'streams', 'duration', 'direction', 'warmup', 'runs', 'bitrate', 'latency']
+
+export function comparisonIssues(records) {
   const first = records[0]
-  const keys = ['address', 'port', 'protocol', 'streams', 'duration', 'direction', 'warmup', 'runs', 'bitrate', 'latency']
-  return records.length > 1 && records.every(r => !r.selfTest && !r.pathChanged && summary(r).complete &&
-    r.path && r.path !== 'Unknown' && r.path === first.path &&
-    keys.every(key => r.spec[key] === first.spec[key]))
+  const issues = []
+  records.forEach((record, index) => {
+    function add(reason, expected, actual) { issues.push({ index, reason, expected, actual }) }
+    if (!summary(record).complete) add('incomplete')
+    if (record.selfTest) add('selfTest')
+    if (record.pathChanged) add('pathChanged')
+    if (record.pathSource !== first.pathSource) add('pathSource')
+    if (!record.path || record.path === 'Unknown') add('unknown')
+    else if (first.path && first.path !== 'Unknown' && record.path !== first.path) add('path', first.path, record.path)
+    for (const key of comparisonKeys) {
+      if (record.spec[key] !== first.spec[key]) add(key, first.spec[key], record.spec[key])
+    }
+  })
+  return issues
+}
+
+export function comparable(records) {
+  return records.length > 1 && !comparisonIssues(records).length
+}
+
+// Whitelist editable fields. Never carry a note, ID, session or test result
+// into a new command, even if a saved file has been edited outside the app.
+export function reusableSettings(spec) {
+  const { address, port, direction, duration, warmup, streams, runs, latency = false, bitrate = 0 } = spec
+  const protocol = spec.protocol === '' || spec.protocol === undefined ? 'tcp' : spec.protocol
+  if (typeof address !== 'string' || !validAddress(address) || !Number.isInteger(port) || !validPort(port) ||
+      !['download', 'upload', 'both'].includes(direction) || ![5, 10, 30].includes(duration) || ![1, 3].includes(runs) ||
+      !['tcp', 'udp'].includes(protocol) || (protocol === 'tcp' && bitrate !== 0) ||
+      ![0, 1].includes(warmup) || ![1, 3].includes(streams) || typeof latency !== 'boolean' ||
+      (protocol === 'udp' && (streams !== 1 || !validBitrate(bitrate)))) return null
+  return { client: { address, port }, settings: { protocol, direction, duration, warmup, streams, runs, latency, bitrate } }
 }
 
 export const validBitrate = value => /^\d{1,4}$/.test(value) && Number(value) >= 1 && Number(value) <= 1000

@@ -22,11 +22,11 @@ The script verifies the pinned iPerf3 source, builds the shared dashboard and na
 
 ## Use and privacy
 
-1. Start an iPerf3 server on another device on the same LAN. Enter its IPv4 address and port (usually 5201) in WiFi Test. Choose TCP or UDP and start a test.
+1. Start an iPerf3 server on another device on the same LAN. Enter its IPv4 address and port (usually 5201) in WiFi Test. You can also open a WiFi Test server QR link to fill both fields. Verify them, choose TCP or UDP and start a test.
 2. Keep the app visible. Moving it into the background cancels the active test. The app uses Wi-Fi and Ethernet IPv4 prefixes and refreshes the session when they change. Without an eligible interface the dashboard disables testing.
 3. Results are stored under the app’s private files/Results directory. New filenames use the phone’s local time to the second. Earlier UTC names remain readable. Use the system document picker to save a JSON or CSV copy of up to 1 MiB. Deletion removes the private file permanently and leaves copies alone. Uninstalling removes private data. The app excludes private result files and WebView data from Android cloud backup and device transfer. Export the records you want to keep before changing phones.
 
-The manifest requests Internet and network state access. It needs no location or shared-storage permission. The WebView permits cleartext HTTP only to 127.0.0.1, checks the session’s exact origin, blocks external navigation and disables file and content URL access. The client has no desktop radio, RTT, Bonjour or server controls.
+The manifest requests Internet and network state access. On API 28–30 it also requests Wi-Fi state access for the legacy radio API. When the actual transfer source identifies one Wi-Fi interface, the client may record RSSI, frequency and separate transmit and receive link rates. Unavailable metrics are omitted. Emulator samples are labelled. The app does not collect SSID or BSSID. It needs no location or shared-storage permission. The WebView permits cleartext HTTP only to 127.0.0.1, checks the session’s exact origin, blocks external navigation and disables file and content URL access. The standard client has no RTT, Bonjour or server controls. See the [local test guide](local-testing.md) for emulator-only checks.
 
 ## Verification
 

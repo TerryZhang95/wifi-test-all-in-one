@@ -1,5 +1,4 @@
 /** @jsxImportSource preact */
-import { usePlatform } from './platform.js'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { format } from './display.jsx'
 import { isChinese, runLabel, t } from './i18n.js'
@@ -102,7 +101,7 @@ function StageBand({ phases, x }) {
   </g>
 }
 
-function readout(data, time, timeline, direction, enabled) {
+function readout(data, time, timeline, direction, visible) {
   if (time == null) return []
   const rows = inspect(data, time, timeline, direction)
   return rows.map(row => {
@@ -110,14 +109,15 @@ function readout(data, time, timeline, direction, enabled) {
     if (timeline && row.run) text.push(runLabel(row.run))
     if (row.phase && row.phase !== 'running') text.push(phaseLabel(row.phase) || row.phase)
     if (directions.includes(row.direction)) {
-      const rate = row.phase === 'running' && enabled[row.direction]
+      const rate = row.phase === 'running' && visible.includes(row.direction)
       text.push(metrics[row.direction].name + (rate ? ' ' + format(row.mbps) + ' Mbps' : ''))
     }
     for (const key of radio) {
-      if (!enabled[key]) continue
+      if (!visible.includes(key)) continue
       const value = row.wifi?.[key]
       text.push(metrics[key].name + ' ' + (value == null ? '—' : value + ' ' + metrics[key].unit))
     }
+    if (Number.isFinite(row.wifi?.frequency)) text.push(row.wifi.frequency + ' MHz')
     return text.join(' · ')
   })
 }
@@ -126,8 +126,9 @@ export function WiFiChart({ task }) {
   const { spec } = task
   const [mode, setMode] = useState('comparison')
   const [selectedRun, setRun] = useState(null)
-  const showRadio = usePlatform().radio || !!task.wifiSamples?.length
-  const [enabled, setEnabled] = useState({ download: true, upload: true, rssi: showRadio })
+  // A first RSSI sample may arrive after mount. Remember explicit
+  // preferences but only offer metrics actually present in this task.
+  const [enabled, setEnabled] = useState({ download: true, upload: true, rssi: true })
   const [time, setTime] = useState(null)
   const [width, setWidth] = useState(450)
   const container = useRef()
@@ -143,17 +144,19 @@ export function WiFiChart({ task }) {
   useEffect(() => { setTime(null) }, [mode, run, task.id, enabled])
   const data = useMemo(() => wifiSeries(task, mode, run), [task, mode, run])
   const seconds = Math.max(1, data.seconds || spec.duration)
-  const available = [...directions.filter(d => spec.direction === 'both' || d === spec.direction), ...(showRadio ? radio : [])]
+  const available = [...directions.filter(d => spec.direction === 'both' || d === spec.direction),
+    ...radio.filter(key => task.wifiSamples?.some(s => Number.isFinite(s.wifi?.[key])))]
   const visible = available.filter(key => enabled[key])
   const segments = data.segments.filter(s => visible.includes(s.metric))
   const left = visible.filter(k => directions.includes(k))
   const right = visible.filter(k => ['rssi', 'noise'].includes(k))
-  const extra = visible.includes('snr') || visible.includes('txRate')
+  const links = visible.filter(key => key === 'txRate' || key === 'rxRate')
+  const extra = visible.includes('snr') || links.length > 0
   const main = !!(left.length || right.length || !extra)
   const top = timeline ? 52 : 28
   const panels = []
   if (main) panels.push(panel(segments, left, right, top, 144, 4))
-  if (extra) panels.push(panel(segments, enabled.snr ? ['snr'] : [], enabled.txRate ? ['txRate'] : [],
+  if (extra) panels.push(panel(segments, visible.includes('snr') ? ['snr'] : [], links,
     main ? top + 184 : top, main ? 84 : 144, main ? 2 : 4))
   const bottom = panels.at(-1).top + panels.at(-1).height
   const labels = side => panels.flatMap(p => p.axes[side]?.labels ?? [])
@@ -161,7 +164,7 @@ export function WiFiChart({ task }) {
   const x = t => bounds.left + (bounds.right - bounds.left) * t / seconds
   const stops = inspectionStops(segments)
   const index = Math.max(0, stops.findLastIndex(t => t <= time))
-  const lines = readout(data, time, timeline, spec.direction, enabled)
+  const lines = readout(data, time, timeline, spec.direction, visible)
   const stamp = (timeline ? '' : runLabel(run) + ' · ') + timeLabel(time ?? 0)
   const reading = time == null ? '' : [stamp, ...lines].join(' · ')
   function move(event) {

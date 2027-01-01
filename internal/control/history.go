@@ -26,11 +26,21 @@ type history struct {
 }
 
 // Local names can't be sorted across time zones or daylight-saving changes.
-// Cache only the fields needed for ID lookup and sorting, never sample arrays.
+// Cache only the fields needed for ID lookup, sorting and filtering, never
+// sample arrays. Resolve duplicate IDs across the whole directory first.
 type recordRef struct {
-	info  fs.FileInfo
-	id    string
-	saved time.Time
+	info     fs.FileInfo
+	id       string
+	saved    time.Time
+	address  string
+	protocol string
+	phase    string
+	note     string
+}
+
+func historyReference(info fs.FileInfo, s *snapshot) recordRef {
+	return recordRef{info: info, id: s.ID, saved: s.SavedAt,
+		address: s.Spec.Address, protocol: s.Spec.Protocol, phase: s.Phase, note: s.Note}
 }
 
 func newHistory() *history {
@@ -242,9 +252,12 @@ func (h *history) index(root *os.Root) (map[string]recordRef, int, error) {
 				skipped++
 				continue
 			}
-			ref = recordRef{info: fi, id: s.ID, saved: s.SavedAt}
+			ref = historyReference(fi, &s)
 		}
-		cache[name] = ref
+		// External edits can bypass the 240-character note limit.
+		if len(ref.note) <= 240*4 {
+			cache[name] = ref
+		}
 		// A duplicated ID is ambiguous for both pagination and deletion.
 		if old, exists := ids[ref.id]; exists {
 			if old.id != "" {
@@ -273,11 +286,16 @@ func (h *history) load(root *os.Root, ref recordRef) (snapshot, error) {
 }
 
 func (h *history) list(before string) (page, error) {
+	return h.listMatching(historyQuery{before: before})
+}
+
+func (h *history) listMatching(filter historyQuery) (page, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	before := filter.before
 	out := page{Records: []snapshot{}}
 	root, err := h.root(false)
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) && before == "" {
 		return out, nil
 	}
 	if err != nil {
@@ -290,12 +308,12 @@ func (h *history) list(before string) (page, error) {
 	}
 	if before == "" {
 		out.Skipped = skipped
-	} else if ids[before].id == "" {
+	} else if cursor := ids[before]; cursor.id == "" || !filter.matches(cursor) {
 		return out, fs.ErrNotExist
 	}
 	refs := make([]recordRef, 0, len(ids))
 	for _, ref := range ids {
-		if ref.id != "" {
+		if ref.id != "" && filter.matches(ref) {
 			refs = append(refs, ref)
 		}
 	}
@@ -317,7 +335,9 @@ func (h *history) list(before string) (page, error) {
 			break
 		}
 		s, err := h.load(root, ref)
-		if err != nil {
+		if err != nil || !filter.matches(historyReference(ref.info, &s)) {
+			// Never return a record that no longer matches the cached index.
+			delete(h.cache, ref.info.Name())
 			out.Skipped++
 			continue
 		}

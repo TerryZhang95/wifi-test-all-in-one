@@ -5,6 +5,13 @@ cd "$(dirname "$0")/.."
 target=${1:?usage: mobile/build.sh ios|ios-simulator|android-arm64|android-x86_64|macos}
 export ANDROID_API=28 IOS_MIN_VERSION=16.0
 base="$PWD/bin/mobile"
+tags=libiperf
+if [[ ${WIFI_TEST_ECHO_QA:-0} == 1 ]]; then
+    case "$target" in
+        macos|android-arm64|android-x86_64|ios-simulator) tags=libiperf,echoqa ;;
+        *) echo "Echo QA is limited to development hosts and emulator builds." >&2; exit 2 ;;
+    esac
+fi
 mode=c-shared
 flags=""
 link=""
@@ -50,7 +57,7 @@ node packaging/licenses.mjs "$base/licenses"
 cp "$work/LICENSE" "$base/licenses/iperf3-LICENSE.txt"
 CGO_ENABLED=1 GOOS="$platform" GOARCH="$arch" CC="$compiler" \
     CGO_CFLAGS="$flags -I$work/include" CGO_LDFLAGS="$flags $link -L$work/lib" \
-    go build -trimpath -tags libiperf -buildmode="$mode" \
+    go build -trimpath -tags "$tags" -buildmode="$mode" \
         -ldflags "-X main.engineVersion=$version -X main.platform=$app" -o "$out" ./mobile/bridge
 if [[ $platform == ios ]]; then cp "$work/lib/libiperf.a" "$(dirname "$out")/"; fi
 echo "$out"

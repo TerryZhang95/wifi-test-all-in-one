@@ -6,7 +6,6 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.ConnectivityManager;
-import android.net.LinkAddress;
 import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -16,6 +15,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
@@ -36,8 +36,6 @@ import android.widget.Toast;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.net.Inet4Address;
-import java.util.TreeSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -52,12 +50,22 @@ public final class MainActivity extends Activity {
     private WebView dashboard;
     private String endpoint;
     private boolean foreground;
+    private boolean connected;
+    private boolean sendingLink;
+    private String pendingLink;
+    private long linkExpires;
+    private DashboardPolicy activePolicy;
+    private final Runnable retryLink = this::deliverLink;
+    private final Runnable pollRadio = this::sampleRadio;
     private long generation;
     private byte[] pending;
 
     private final ConnectivityManager.NetworkCallback networkChanges =
         new ConnectivityManager.NetworkCallback() {
             @Override public void onLost(Network network) { scheduleRefresh(); }
+            @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
+                scheduleRefresh();
+            }
             @Override public void onLinkPropertiesChanged(Network network, LinkProperties links) {
                 scheduleRefresh();
             }
@@ -83,11 +91,55 @@ public final class MainActivity extends Activity {
         }
         setContentView(root);
         status(false);
+        if (state == null) receive(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        receive(intent);
+    }
+
+    private void receive(Intent intent) {
+        if (!Intent.ACTION_VIEW.equals(intent.getAction()) ||
+            (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        String script = DashboardPolicy.connectionScript(intent.getDataString());
+        if (script == null) return;
+        pendingLink = script;
+        linkExpires = SystemClock.elapsedRealtime() + 30_000;
+        deliverLink();
+    }
+
+    private void deliverLink() {
+        WebView page = dashboard;
+        if (SystemClock.elapsedRealtime() >= linkExpires) pendingLink = null;
+        if (!foreground || !connected || sendingLink || pendingLink == null ||
+            page == null || activePolicy == null || !activePolicy.allows(page.getUrl(), true)) return;
+        String script = pendingLink;
+        pendingLink = null;
+        sendingLink = true;
+        page.evaluateJavascript(script, result -> {
+            if (dashboard != page) return;
+            sendingLink = false;
+            // Only an explicit "not ready" permits a retry, never a lost or
+            // failed callback that could already have modified the form.
+            if ("false".equals(result) && pendingLink == null) pendingLink = script;
+            if (pendingLink != null && foreground) main.postDelayed(retryLink, 200);
+        });
+    }
+
+    private void sampleRadio() {
+        if (!foreground) return;
+        String session = endpoint;
+        if (session != null && connected) {
+            HOST.execute(() -> LocalLinks.sample(getApplicationContext(), networks, session));
+        }
+        main.postDelayed(pollRadio, 1000);
     }
 
     @Override protected void onStart() {
         super.onStart();
         foreground = true;
+        main.post(pollRadio);
         networks.registerNetworkCallback(new NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
@@ -97,6 +149,9 @@ public final class MainActivity extends Activity {
 
     @Override protected void onStop() {
         foreground = false;
+        connected = false;
+        main.removeCallbacks(retryLink);
+        main.removeCallbacks(pollRadio);
         generation++;
         networks.unregisterNetworkCallback(networkChanges);
         main.removeCallbacks(refresh);
@@ -116,34 +171,18 @@ public final class MainActivity extends Activity {
         root.requestApplyInsets();
     }
 
-    @SuppressWarnings("deprecation") // Include local-only Wi-Fi even when cellular is the default.
-    private String localLinks() {
-        var cidrs = new TreeSet<String>();
-        for (Network network : networks.getAllNetworks()) {
-            var capabilities = networks.getNetworkCapabilities(network);
-            var links = networks.getLinkProperties(network);
-            if (capabilities == null || links == null ||
-                !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) ||
-                !(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                  capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))) continue;
-            for (LinkAddress link : links.getLinkAddresses()) {
-                if (link.getAddress() instanceof Inet4Address && !link.getAddress().isLoopbackAddress()) {
-                    cidrs.add(link.getAddress().getHostAddress() + "/" + link.getPrefixLength());
-                }
-            }
-        }
-        return String.join(",", cidrs);
-    }
-
     private void connect() {
         if (!foreground) return;
         long request = ++generation;
+        connected = false;
         HOST.execute(() -> {
-            String url = NativeBridge.start(getFilesDir().getAbsolutePath(), localLinks());
+            String url = NativeBridge.start(getFilesDir().getAbsolutePath(), LocalLinks.prefixes(networks));
             main.post(() -> {
                 if (!foreground || request != generation) return;
                 if (dashboard != null && endpoint.equals(url)) {
                     dashboard.onResume();
+                    connected = true;
+                    deliverLink();
                     return;
                 }
                 clearDashboard();
@@ -161,6 +200,10 @@ public final class MainActivity extends Activity {
         root.removeView(dashboard);
         dashboard.removeJavascriptInterface("WiFiTestAndroid");
         dashboard.destroy();
+        activePolicy = null;
+        connected = false;
+        sendingLink = false;
+        main.removeCallbacks(retryLink);
         dashboard = null;
         endpoint = null;
     }
@@ -194,6 +237,8 @@ public final class MainActivity extends Activity {
         var page = new WebView(this);
         endpoint = url;
         dashboard = page;
+        activePolicy = policy;
+        connected = true;
         page.setBackgroundColor(0xff0b0b0a);
         WebSettings settings = page.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -204,6 +249,9 @@ public final class MainActivity extends Activity {
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         page.setWebChromeClient(new WebChromeClient());
         page.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String address) {
+                if (dashboard == view) deliverLink();
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 // The only navigation is the native loadUrl call below.
                 return true;

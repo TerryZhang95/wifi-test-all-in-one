@@ -37,6 +37,7 @@ type snapshot struct {
 	SavedAt        time.Time     `json:"savedAt,omitzero"`
 	FileName       string        `json:"fileName,omitempty"`
 	SaveError      string        `json:"saveError,omitempty"`
+	PathSource     string        `json:"pathSource,omitempty"`
 	Path           string        `json:"path,omitempty"`
 	WiFi           *network.WiFi `json:"wifi,omitempty"`
 	WiFiSamples    []wifiSample  `json:"wifiSamples,omitempty"`
@@ -48,13 +49,14 @@ type snapshot struct {
 // Each role owns its own manager, publication and sampling lifecycle. Keep
 // the command lock separate so Cancel can wait for finish without holding mu.
 type roleTask struct {
-	owner     *controller
-	engine    *iperf.Manager
-	mu        sync.Mutex
-	current   snapshot
-	timer     *time.Timer
-	lastCheck time.Time
-	publisher *network.Publisher
+	owner      *controller
+	engine     *iperf.Manager
+	mu         sync.Mutex
+	current    snapshot
+	timer      *time.Timer
+	lastCheck  time.Time
+	publisher  *network.Publisher
+	pathSource string // Set once by the mobile host, never by the HTTP API.
 }
 
 func (c *roleTask) init(owner *controller, engine *iperf.Manager) {
@@ -114,6 +116,7 @@ func (c *roleTask) start(req startRequest, local []endpoint) (snapshot, error) {
 		}
 	}
 	req.LocalTarget = req.Role == "client" && isLocal(local, req.Address)
+	req.Emulator = c.pathSource == "emulator"
 	started := time.Now()
 	s, err := c.engine.Start(req.Spec)
 	if err != nil {
@@ -124,6 +127,7 @@ func (c *roleTask) start(req startRequest, local []endpoint) (snapshot, error) {
 		Note: strings.TrimSpace(req.Note), Advertise: req.Advertise, StartedAt: started}
 	if req.Role == "client" {
 		c.current.SelfTest, c.current.Timeline = req.LocalTarget, true
+		c.current.PathSource = c.pathSource
 		c.sample(c.owner.inspectNetwork(req.Address, ""), c.engine.Clock())
 		c.timer = time.AfterFunc(clockCheck, func() { c.tick(s.ID) })
 	} else if req.Advertise {
@@ -183,7 +187,7 @@ func (c *roleTask) tick(id string) {
 
 func (c *controller) inspectNetwork(target, source string) network.Info {
 	if c.session != "" {
-		return network.Info{Path: "Unknown", PathChanged: source != "" && !isLocal(c.local(), source)}
+		return mobileRoute(c.local(), source)
 	}
 	return inspectNetwork(target, source)
 }
@@ -204,12 +208,18 @@ func (c *roleTask) sample(n network.Info, clock iperf.PhaseClock) {
 	if s.SelfTest {
 		s.Path = "Local Self-Test"
 	} else {
-		if n.PathChanged || (s.Path != "" && s.Path != n.Path) {
+		// A mobile task has no route evidence before iPerf3 reports a source.
+		pending := c.owner != nil && c.owner.session != "" && s.Path == "Unknown"
+		if n.PathChanged || clock.PathChanged || (!pending && s.Path != "" && s.Path != n.Path) {
 			s.PathChanged = true
 		}
 		s.Path = n.Path
 	}
-	s.WiFi = n.WiFi
+	// Android supplies asynchronous radio samples. A route-only tick must not
+	// erase the latest observation or insert it again as a fresh reading.
+	if c.owner == nil || c.owner.platform != "android" || n.WiFi != nil || n.Path != "Wi-Fi" {
+		s.WiFi = n.WiFi
+	}
 	if n.WiFi != nil {
 		s.WiFiSamples = append(s.WiFiSamples, wifiSample{
 			At: c.lastCheck, Run: clock.Run, Direction: clock.Direction, Phase: clock.Phase, WiFi: n.WiFi,
@@ -223,6 +233,10 @@ func (c *roleTask) enrich(s iperf.Snapshot) snapshot {
 	out.Snapshot = s
 	if c.current.PathChanged || s.PathChanged {
 		out.PathChanged = true
+		if c.owner != nil && c.owner.session != "" {
+			out.WiFi = nil
+		}
+		out.Echo = nil
 		out.IdleMs = nil
 		out.Results = slices.Clone(s.Results)
 		for i := range out.Results {

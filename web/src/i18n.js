@@ -58,6 +58,11 @@ const paths = new Map([
 export const pathLabel = text => isChinese() ? paths.get(text) ?? text : text
 
 const messages = new Map([
+  ['Invalid history filters.', '测试历史筛选条件无效。'],
+  ['Check the template name, address, port and test settings.', '请检查模板名称、地址、端口和测试设置。'],
+  ['Invalid template ID.', '模板 ID 无效。'],
+  ['Check for a duplicate name or a changed template. Save up to 12 templates.', '请检查模板是否重名或已更改。最多可保存 12 个模板。'],
+  ['Cannot access saved templates on this device.', '无法访问本机保存的模板。'],
   ['A local test is using this server. Stop the client test first.', '本机测试正在使用该服务，请先停止客户端测试。'],
   ['Allow local network access in System Settings to use Bonjour.', '请在系统设置中允许访问本地网络。'],
   ['An external iPerf3 server is already listening here. WiFi Test will not stop it.', '已有外部 iPerf3 服务在此监听，WiFi Test 不会停止该服务。'],

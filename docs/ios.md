@@ -22,11 +22,11 @@ For a device, run `mobile/ios/build.sh ios` to produce an unsigned compile check
 ## Use and privacy
 
 1. Start an iPerf3 server on another device on the same network. Keep that device reachable while testing.
-2. Enter its IPv4 address and port (usually 5201), select TCP or UDP and start a test. Allow local network access when prompted. If the first request timed out during the prompt, retry. After a denial, enable WiFi Test in Settings → Privacy & Security → Local Network.
+2. Enter its IPv4 address and port (usually 5201) or open the server QR link with the app. Check both fields, select TCP or UDP and start a test. Allow local network access when prompted. If the first request timed out during the prompt, retry. After a denial, enable WiFi Test in Settings → Privacy & Security → Local Network.
 3. Keep the app visible. Entering the background cancels the test. A changed Wi-Fi or Ethernet IPv4 prefix resets the local session. No eligible prefix disables testing.
 4. Results live under the app’s private Application Support/Results directory. New filenames use the device’s local time to the second. Save JSON or CSV through the Files picker before removing the app. Each export accepts up to 1 MiB. Deleting a record permanently removes the private file. Exported copies remain.
 
-The app requests no location permission. It does not expose desktop-only Wi-Fi radio readings, server controls, Bonjour browsing or RTT tools. The [ATS exception](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity/nsexceptiondomains) names only 127.0.0.1. Both the page and its export messages must come from the current loopback session. The local network permission applies separately to outbound tests.
+The app requests no location permission. Only a unique interface match to the actual source can identify Wi-Fi or Ethernet. Uncertain paths remain unknown. The simulator does not supply measured RSSI for this feature. See [local testing](local-testing.md). It does not expose desktop-only Wi-Fi radio readings, server controls, Bonjour browsing or RTT tools. The [ATS exception](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity/nsexceptiondomains) names only 127.0.0.1. Both the page and its export messages must come from the current loopback session. The local network permission applies separately to outbound tests.
 
 ## Verification
 

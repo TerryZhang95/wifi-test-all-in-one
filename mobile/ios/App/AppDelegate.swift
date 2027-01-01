@@ -19,6 +19,17 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.overrideUserInterfaceStyle = .dark
         window.makeKeyAndVisible()
         self.window = window
+        receive(connectionOptions.urlContexts)
+    }
+
+    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
+        receive(contexts)
+    }
+
+    private func receive(_ contexts: Set<UIOpenURLContext>) {
+        guard contexts.count == 1, let raw = contexts.first?.url.absoluteString,
+              let target = ConnectionLink(raw) else { return }
+        panel.receive(target)
     }
 
     func sceneWillEnterForeground(_ scene: UIScene) { panel.enter() }

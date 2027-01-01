@@ -14,11 +14,11 @@ function visible(record) {
 
 // Each trail entry is the last ID on a preceding page. A delete can empty
 // the final page or remove a cursor that another tab was still using.
-export async function historyPage(engine, trail) {
+export async function historyPage(engine, trail, filters) {
   let page
   for (;;) {
     try {
-      page = await engine.history(trail.at(-1))
+      page = await engine.history(trail.at(-1), filters)
     } catch (error) {
       if (!trail.length || !error.rejected) throw error
       trail = []
@@ -34,12 +34,16 @@ export async function historyPage(engine, trail) {
 
 // Freeze the ID set before confirmation. Discard charts and other potentially
 // large fields after each page. A broken cursor must never select a partial set.
-export async function allHistoryIDs(engine) {
+export async function allHistoryIDs(engine, filters) {
   const ids = new Set()
   const cursors = new Set()
   let before
   do {
-    const page = await engine.history(before)
+    const page = await engine.history(before, filters)
+    if (!Array.isArray(page.records) || (before && !page.records.length) ||
+        (page.next && !page.records.some(item => item?.id === page.next))) {
+      throw new Error('History changed. Refresh and try again.')
+    }
     for (const record of page.records ?? []) if (visible(record)) ids.add(record.id)
     before = page.next
     if (before && cursors.has(before)) throw new Error('History changed. Refresh and try again.')
@@ -69,4 +73,30 @@ export async function removeRecords(engine, ids) {
     }
   }
   return { removed, failed }
+}
+
+// Calendar days can be shorter or longer than 24 hours at a DST transition.
+export function historyFilters(draft) {
+  const filters = {}
+  for (const key of ['address', 'protocol', 'phase', 'note']) {
+    if (draft[key]?.trim()) filters[key] = draft[key].trim()
+  }
+  if (draft.from) filters.from = new Date(draft.from + 'T00:00:00').toISOString()
+  if (draft.to) {
+    const end = new Date(draft.to + 'T00:00:00')
+    end.setDate(end.getDate() + 1)
+    filters.to = end.toISOString()
+  }
+  return filters
+}
+
+// Only for annotating previously chosen comparisons. Deletion always uses
+// server-filtered IDs, never this local check or a scan of the current page.
+export function matchesFilters(record, { address, protocol, phase, note, from, to }) {
+  const date = Date.parse(record.savedAt)
+  return (!address || record.spec.address === address) &&
+    (!protocol || (record.spec.protocol || 'tcp') === protocol) &&
+    (!phase || phase === record.phase) &&
+    (!note || (record.note || '').toLowerCase().includes(note.toLowerCase())) &&
+    (!from || date >= Date.parse(from)) && (!to || date < Date.parse(to))
 }

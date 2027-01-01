@@ -28,3 +28,29 @@ JNIEXPORT void JNICALL Java_com_github_terryzhang95_wifitest_NativeBridge_stop(J
 JNIEXPORT void JNICALL Java_com_github_terryzhang95_wifitest_NativeBridge_cancel(JNIEnv *env, jclass cls) {
     WiFiCancel();
 }
+
+JNIEXPORT jstring JNICALL Java_com_github_terryzhang95_wifitest_NativeBridge_radioTarget(
+    JNIEnv *env, jclass cls, jstring endpoint) {
+    if (!endpoint) return NULL;
+    const char *url = (*env)->GetStringUTFChars(env, endpoint, NULL);
+    if (!url) return NULL;
+    char *target = WiFiRadioTarget((char *)url);
+    (*env)->ReleaseStringUTFChars(env, endpoint, url);
+    if (!target) return NULL;
+    jstring result = (*env)->NewStringUTF(env, target);
+    WiFiFree(target);
+    return result;
+}
+
+JNIEXPORT void JNICALL Java_com_github_terryzhang95_wifitest_NativeBridge_observeRadio(
+    JNIEnv *env, jclass cls, jstring endpoint, jstring task, jint rssi, jint frequency, jint tx, jint rx) {
+    if (!endpoint || !task) return;
+    const char *url = (*env)->GetStringUTFChars(env, endpoint, NULL);
+    if (!url) return;
+    const char *target = (*env)->GetStringUTFChars(env, task, NULL);
+    if (target) {
+        WiFiRadio((char *)url, (char *)target, rssi, frequency, tx, rx);
+        (*env)->ReleaseStringUTFChars(env, task, target);
+    }
+    (*env)->ReleaseStringUTFChars(env, endpoint, url);
+}

@@ -13,6 +13,7 @@ export function licenseFiles(goRoot) {
   return {
     'WiFi-Test-LICENSE.txt': new URL('../LICENSE', import.meta.url),
     'Go-LICENSE.txt': goLicense,
+    'uqr-LICENSE.txt': new URL('../web/node_modules/uqr/LICENSE', import.meta.url),
     'Preact-LICENSE.txt': new URL('../web/node_modules/preact/LICENSE', import.meta.url),
   }
 }

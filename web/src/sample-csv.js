@@ -7,7 +7,7 @@ const headings = [
   'protocol', 'path', 'path_changed', 'run', 'direction', 'phase',
   'interval_id', 'start_at', 'end_at', 'start_s', 'end_s', 'mbps', 'sender',
   'wifi_id', 'wifi_at', 'rssi_dbm', 'noise_dbm', 'snr_db', 'tx_rate_mbps',
-  'phy', 'band', 'channel', 'width_mhz',
+  'phy', 'band', 'channel', 'width_mhz', 'frequency_mhz', 'rx_rate_mbps', 'wifi_source', 'path_source',
 ]
 
 function cell(value) {
@@ -34,6 +34,7 @@ export function samplesCSV(task) {
       rates.get(s), s?.startAt, s?.endAt, s?.start, s?.end, s?.mbps, s?.sender,
       radios.get(w), w?.at, radio?.rssi, radio?.noise, radio?.snr, radio?.txRate,
       radio?.phy, radio?.band, radio?.channel, radio?.width,
+      radio?.frequency, radio?.rxRate, radio?.source, task.pathSource,
     ].map(cell).join(','))
   }
   return lines.join('\r\n') + '\r\n'

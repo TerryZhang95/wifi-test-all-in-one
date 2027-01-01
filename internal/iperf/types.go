@@ -15,6 +15,7 @@ var (
 type Spec struct {
 	// Set by the host using its interface list. Never trust a client-supplied flag.
 	LocalTarget bool   `json:"-"`
+	Emulator    bool   `json:"-"`
 	Role        string `json:"role"`
 	Address     string `json:"address"`
 	Direction   string `json:"direction"`
@@ -29,23 +30,24 @@ type Spec struct {
 }
 
 type Snapshot struct {
-	ExternalServer bool     `json:"externalServer,omitempty"`
-	ID             string   `json:"id"`
-	Seq            uint64   `json:"seq"`
-	Spec           Spec     `json:"spec"`
-	Phase          string   `json:"phase"`
-	Run            int      `json:"run"`
-	Direction      string   `json:"direction"`
-	Elapsed        float64  `json:"elapsed"`
-	Mbps           *float64 `json:"mbps"`
-	Results        []Result `json:"results"`
-	Error          string   `json:"error"`
-	Peer           string   `json:"peer"`
-	Samples        []Sample `json:"samples"`
-	LocalAddress   string   `json:"localAddress,omitempty"`
-	PathChanged    bool     `json:"pathChanged"`
-	IdleMs         *float64 `json:"idleMs,omitempty"`
-	IdleReplies    int      `json:"idleReplies,omitempty"`
+	Echo           *EchoReport `json:"echo,omitempty"`
+	ExternalServer bool        `json:"externalServer,omitempty"`
+	ID             string      `json:"id"`
+	Seq            uint64      `json:"seq"`
+	Spec           Spec        `json:"spec"`
+	Phase          string      `json:"phase"`
+	Run            int         `json:"run"`
+	Direction      string      `json:"direction"`
+	Elapsed        float64     `json:"elapsed"`
+	Mbps           *float64    `json:"mbps"`
+	Results        []Result    `json:"results"`
+	Error          string      `json:"error"`
+	Peer           string      `json:"peer"`
+	Samples        []Sample    `json:"samples"`
+	LocalAddress   string      `json:"localAddress,omitempty"`
+	PathChanged    bool        `json:"pathChanged"`
+	IdleMs         *float64    `json:"idleMs,omitempty"`
+	IdleReplies    int         `json:"idleReplies,omitempty"`
 }
 
 // Start and End reset for each measured direction. The absolute times use

@@ -10,6 +10,7 @@ esac
 : "${ANDROID_NDK_HOME:?Set ANDROID_NDK_HOME to the NDK directory}"
 command -v gradle >/dev/null || { echo 'Gradle 8.14.3 is required.' >&2; exit 1; }
 version=$(node tools/version.mjs)
+if [[ ${WIFI_TEST_ECHO_QA:-0} == 1 ]]; then version="$version-echoqa"; fi
 code=$(git rev-list --first-parent --count HEAD 2>/dev/null || echo 1)
 ./mobile/build.sh "$target"
 gradle -p mobile/android --no-daemon -PwifiAbi="$abi" -PwifiCode="$code" -PwifiVersion="$version" :app:assembleDebug

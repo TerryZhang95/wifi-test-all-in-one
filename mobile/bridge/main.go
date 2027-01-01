@@ -36,6 +36,9 @@ func start(dir, networks string) string {
 	if current != nil && directory == dir && prefixes == networks {
 		return page
 	}
+	if current != nil && directory == dir && prefixes != networks {
+		current.NetworkChanged()
+	}
 	stop()
 	root, err := fs.Sub(web.Assets, "dist")
 	if err != nil || engineVersion == "" {

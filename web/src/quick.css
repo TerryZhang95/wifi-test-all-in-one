@@ -80,3 +80,15 @@
   .quick-panel .table-scroll { overflow: visible }
   .quick-panel table { min-width: 0 }
 }
+
+.quick-history { margin-top: var(--space-4) }
+.quick-history p { margin-top: var(--space-2); font-size: .875rem }
+.quick-controls { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3) }
+.quick-controls h2, .quick-controls > div { margin-right: auto }
+.quick-controls > div { min-width: 0 }
+.quick-save { padding-bottom: var(--space-4); border-bottom: 1px solid var(--line); margin-bottom: var(--space-4) }
+.quick-record { border-top: 1px solid var(--line); margin-top: var(--space-4); padding-top: var(--space-4) }
+.quick-record :is(.speed-chart, .table-scroll, .table-scroll + div), .quick-history nav { margin-top: var(--space-4) }
+.quick-record time { font-weight: 600 }
+.quick-record table { min-width: 32rem }
+.quick-record p { margin: 0 }

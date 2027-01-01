@@ -1,9 +1,10 @@
 /** @jsxImportSource preact */
 import { Platform, capabilities, initialInterface, usePlatform } from './platform.js'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Icon } from './display.jsx'
 import { directions, estimate } from './settings.js'
 import { active, applySettings, protocolDefaults, localAddress, localControl, observe, clientUsingListener, selfTest, serverRequest, validAddress, validBitrate, validPort } from './native.js'
+import { connectLink, qrPath, validEndpoint } from './connect.js'
 import { Profiles } from './profiles.jsx'
 import { Display, exportResult, History } from './results.jsx'
 import { Discovery, LocalServers, useNetwork } from './network.jsx'
@@ -113,12 +114,26 @@ function ServerFields({ discovery, host, addresses, update, advertise, setAdvert
   </div>
 }
 
-function ServerStatus({ task, address, port, offline, pending, running }) {
+function ServerCode({ link }) {
+  const { size, path } = useMemo(() => qrPath(link), [link])
+  return <figure class="server-code">
+    <svg role="img" aria-label={t('WiFi Test connection QR code', 'WiFi Test 连接二维码')}
+      viewBox={`0 0 ${size} ${size}`} shape-rendering="crispEdges">
+      <rect width={size} height={size} fill="white" />
+      <path d={path} fill="black" />
+    </svg>
+    <figcaption>{t('Scan to fill in the server address and port in WiFi Test.',
+      '扫码在 WiFi Test 应用中填入服务端地址和端口。')}</figcaption>
+  </figure>
+}
+
+function ServerStatus({ task, address, port, addresses, offline, pending, running }) {
   const { linux, windows } = usePlatform()
   const [copied, setCopied] = useState(null)
   const open = !offline && !pending && ['listening', 'connected'].includes(task.phase)
   const external = !offline && task.externalServer
-  const endpoint = address + ':' + port
+  const link = open && connectLink(task, addresses)
+  const endpoint = open ? task.spec.address + ':' + task.spec.port : address + ':' + port
   async function copy() {
     try {
       await navigator.clipboard.writeText(endpoint)
@@ -149,6 +164,7 @@ function ServerStatus({ task, address, port, offline, pending, running }) {
           linux || windows ? t('Select the address and press Ctrl+C.', '请选择地址后按 Ctrl+C 复制。') :
           t('Select the address and press ⌘C.', '请选择地址后按 ⌘C 复制。'))}</span>
       </div>
+      {link && <ServerCode link={link} />}
     </>}
   </section>
 }
@@ -236,6 +252,25 @@ export function Native({ engine }) {
     ? t('Wait for the client status before stopping this server.', '请等待客户端状态更新后再停止服务。')
     : t('Finish or cancel the client test before stopping this server.', '请先完成或取消客户端测试，再停止服务。')) : ''
   const seenStatus = useRef(false)
+  const [linkBusy, setLinkBusy] = useState(false)
+
+  // The native wrapper owns the pending link. Once consumed, it must not
+  // be replayed after a language switch, resume or dashboard replacement.
+  useLayoutEffect(() => {
+    if (!mobile) return
+    window.wifiTestConnect = endpoint => {
+      if (!test.current) return false
+      if (!validEndpoint(endpoint)) return true
+      if (test.locked || editing || form.current?.querySelector('dialog[open]')) {
+        setLinkBusy(true)
+        return true
+      }
+      setLinkBusy(false)
+      update({ address: endpoint.address, port: endpoint.port })
+      return true
+    }
+    return () => { delete window.wifiTestConnect }
+  })
 
   useEffect(() => {
     if (!listener.info || listener.running) return
@@ -286,10 +321,12 @@ export function Native({ engine }) {
     requestAnimationFrame(() => form.current?.querySelector('[aria-invalid=true]')?.focus())
   }
   function change() {
+    setLinkBusy(false)
     setNotice('')
     setModified(true)
   }
   function update(values) {
+    setLinkBusy(false)
     const next = { ...client, ...values }
     setNotice('')
     setModified(true)
@@ -298,6 +335,19 @@ export function Native({ engine }) {
       port: !validPort(next.port) && invalid.port,
     })
     setClient(next)
+  }
+  function applyPreset({ settings, client }) {
+    if (test.locked) return
+    change()
+    setInvalid({})
+    setProtocol(settings.protocol)
+    setPreferences(previous => applySettings(previous, settings))
+    setClient(client)
+  }
+  function reuse(preset) {
+    applyPreset(preset)
+    setNote('')
+    requestAnimationFrame(() => form.current?.elements.namedItem('address')?.focus())
   }
   function editServer() {
     clearMessage()
@@ -407,18 +457,12 @@ export function Native({ engine }) {
               {!mobile && !locked && transport.localServers && <LocalServers key={managed ? listener.current.id : 'external'}
                 engine={transport} choose={update} managed={managed} />}
               {discovery && !locked && transport.browse && <Discovery engine={transport} choose={update} />}
-              {transport.profiles && <Profiles engine={transport} settings={settings} client={client} disabled={locked}
-                apply={({ settings, client }) => {
-                  change()
-                  setInvalid({})
-                  setProtocol(settings.protocol)
-                  setPreferences(previous => applySettings(previous, settings))
-                  setClient(client)
-                }} />}
+              <Profiles engine={transport} settings={settings} client={client} disabled={locked} apply={applyPreset} />
+              <Profiles templates engine={transport} settings={settings} client={client} disabled={locked} apply={applyPreset} />
               <label>{t('Note (optional)', '备注（可选）')}<input disabled={locked} placeholder={t('Add a test note', '添加测试备注')} maxLength="240"
                 value={note} onInput={e => { change(); setNote(e.target.value) }} /></label>
               <div class="route">
-                <b>{!mobile && path ? pathLabel(path) : t('This device', '本机')}</b>
+                <b>{path ? pathLabel(path) : t('This device', '本机')}</b>
                 {destination && <>
                   <span aria-hidden="true">→</span>
                   {destination}
@@ -426,6 +470,8 @@ export function Native({ engine }) {
               </div>
             </>}
             {task.discoveryError && <p role="alert">{messageText(task.discoveryError)}</p>}
+            {linkBusy && <p class="warning" role="status">{t('The app was busy and kept the current address. Open the link again when ready.',
+              '收到链接时正在测试或编辑，已保留原地址。请在空闲时重新打开链接。')}</p>}
             {mobile && !addresses.length && <p class="warning">{t('Connect to a local network to start a test.', '请连接局域网后再开始测试。')}</p>}
             {mobile && self && <p class="warning">{t('Enter the address of another device.', '请输入另一台设备的地址。')}</p>}
             {!mobile && (self || (server && address && !task.externalServer)) && <p class="warning">
@@ -447,14 +493,14 @@ export function Native({ engine }) {
               <Icon name="play" />{pending ? (server ? t('Starting server…', '正在启动服务…') : t('Checking server…', '正在检查服务端…')) : startLabel}
             </button>}
           </form>
-          {server ? <ServerStatus pending={pending} running={running} key={task.id} task={task} address={address} port={port} offline={offline} /> : <Display task={task} offline={offline} wifi={task.wifi ?? preview?.wifi} />}
+          {server ? <ServerStatus addresses={addresses} pending={pending} running={running} key={task.id} task={task} address={address} port={port} offline={offline} /> : <Display task={task} offline={offline} wifi={task.wifi ?? preview?.wifi} />}
         </article>
         {!server && current.saveError && <div class="save-error">
           <p role="alert">{t('Unable to save this test. Export JSON before starting another test.',
             '无法保存本次测试。请在开始新测试前导出 JSON。')} {messageText(current.saveError)}</p>
           <button class="advanced" onClick={() => exportResult(current)}>{t('Export JSON', '导出 JSON')}</button>
         </div>}
-        {!server && transport.history && <History engine={transport} refresh={running ? null : current.savedAt || current.id} />}
+        {!server && transport.history && <History engine={transport} reuse={locked ? null : reuse} refresh={running ? null : current.savedAt || current.id} />}
       </>}
     {editing && !server && !locked && <Settings mobile={mobile} value={settings} apply={next => {
       change()
